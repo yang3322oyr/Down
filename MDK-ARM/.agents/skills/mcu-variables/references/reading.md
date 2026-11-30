@@ -18,17 +18,6 @@ This is the same shared state as the user's controls: the sidebar and open chart
 
 For a finite trend or one-time read, use the commands below; they do not require persistent sampling to be started.
 
-## XR packed sampling
-
-When the workspace setting `emberprobe.xrEndpoint` is non-empty, persistent sampling and trends use the XR probe's packed SWD frames instead of OpenOCD Tcl reads:
-
-- `usb` starts the bundled USB proxy for a wired probe;
-- `host:port` (the probe's Wi-Fi) uses TCP, default port 3241;
-- `emberprobe.xrPeriodUs` is the probe tick period; `500` ≈ 2 kHz (default);
-- `emberprobe.xrUsbProxy` / `xrUsbPort` override the bundled proxy and its local port.
-
-Set it through `mcu-config`, for example `--set xrEndpoint=usb,xrPeriodUs=500`. Then use the normal sampling commands above; `status` reports the XR session's `actualHz`, `dropped` and `skipped`. One-shot `read.js` reads and paused debug inspection still use OpenOCD; start sampling or use `--trend` when the user asks for high-rate monitoring. Stop sampling before starting a debug session that needs exclusive probe ownership.
-
 ## Reads and trends
 
 For a current value, pass names directly. Do not search source declarations first, require pre-started sampling, or add type suffixes unless the user requests reinterpretation:

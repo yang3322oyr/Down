@@ -163,7 +163,12 @@
         <Ww>
           <count>1</count>
           <WinNumber>1</WinNumber>
-          <ItemText>Remote_Control_Struct</ItemText>
+          <ItemText>Remote_Control_Struct,0x0A</ItemText>
+        </Ww>
+        <Ww>
+          <count>2</count>
+          <WinNumber>1</WinNumber>
+          <ItemText>Buzzer_SoundEffect,0x0A</ItemText>
         </Ww>
       </WatchWindow1>
       <Tracepoint>

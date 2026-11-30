@@ -1,5 +1,5 @@
 {
-    "emberprobe.xrEndpoint": "10.14.242.52:3241",
+    "emberprobe.xrEndpoint": "auto",
     "emberprobe.sampleFrequencyHz": 50,
     "emberprobe.samplingAdapterSpeedKhz": 0
 }
