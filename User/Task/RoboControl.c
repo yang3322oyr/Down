@@ -532,7 +532,7 @@ void RemoteControl_Bool(void)
                 RoboControl_Struct.Chassis_Control_Flag.Off_ground_Flag = 0;
                 RoboControl_Struct.Chassis_Control_Flag.Up_Step_Flag = 0;
                 Jump_Automatic = 0;
-				Buzzer_Set_SoundEffect(Buzzer_SoundEffect_SuperCap_OFF);
+				Buzzer_Set_SoundEffect(Buzzer_SoundEffect_SystemStart);
             }
             /*===| 自定义功能-左摇杆向上 |===*/
             if      (Remote_Control_Struct.RC_Left_Y > 0.8f && Remote_Control_Last_Struct.RC_Left_Y < 0.8f)
@@ -561,7 +561,7 @@ void RemoteControl_Bool(void)
             else if (Remote_Control_Struct.RC_Right_X < -0.8f && Remote_Control_Last_Struct.RC_Right_X > -0.8f)
             {
 				RoboControl_Struct.Chassis_Control_Flag.Up_Step_Flag = 1;//机器人上台阶磕碰检测标志位
-				Buzzer_Set_SoundEffect(Buzzer_SoundEffect_Aim_ON);
+                Buzzer_Set_SoundEffect(Buzzer_SoundEffect_Chassis_UpStep);
                 // RoboControl_Struct.Chassis_State = Chassis_FOLLOW;
                 // RoboControl_Struct.Chassis_Control_Flag.Chassis_Jump_FLag = 0;
             }
@@ -849,7 +849,7 @@ void Robo_Stop(void)
     RoboControl_Struct.Robo_Enable = 0;
 
     //0:缓失能，1:直接失能
-	if(Remote_Control_Struct.S2 == SW_Down)
+	if(Remote_Control_Struct.S2 == SW_Down && RoboControl_Struct.Chassis_State  != Chassis_OFF)
 	{
 	    RoboControl_Struct.Chassis_State  = Chassis_OFF_Slow;
 	    // RoboControl_Struct.Chassis_State  = Chassis_OFF;
@@ -874,6 +874,12 @@ void Robo_Stop(void)
  */
 void Robo_Restart(void)
 {
+    //电压太小不允许重启
+    if(Joint_SuperCap_FeedBack_Data.SuperCap_V_x100<2300)
+    {
+        return;
+    }
+
 
 	RoboControl_Struct.Robo_Enable = 1;
 
@@ -881,6 +887,7 @@ void Robo_Restart(void)
 	if(Remote_Control_Struct.S2 == SW_Down)
 	{
 		RoboControl_Struct.Chassis_Control_Flag.Chassis_RESET_Slow_FLag = 1;
+        // Buzzer_Set_SoundEffect(Buzzer_SoundEffect_Chassis_Recover);
 	}
 	else
 	{

@@ -33,7 +33,7 @@ void Communicate_Task(void *argument)
     {
 		Joint_SuperCap_Send_Control_Data();
 		osDelay(1);
-		Chassis_SuperCap_Send_Control_Data();
+		//Chassis_SuperCap_Send_Control_Data();
 		osDelay(1);
 		Chassis_Send_Referee_Unpack();
 		osDelay(1);
