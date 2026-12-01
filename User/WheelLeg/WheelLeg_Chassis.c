@@ -390,7 +390,7 @@ int8_t Chassis_Smooth_Restand_Fun(Chassis_Control_StructTypedef *Chassis_Control
  *=========================================================================================*/
 int8_t Chassis_Off_Ground_Fun(Chassis_Control_StructTypedef *Chassis_Control_Struct)
 {
-    
+    static uint8_t Off_ground_Flag_Last = 0;
     /*===| 上台阶过程中不检测离地:磕台阶时双腿会大幅后摆,避免误判为离地(同时清掉旧标志位) |===*/
     /*===| 非平衡状态不检测:清除标志位 |===*/
     if(Chassis_Control_Struct->Chassis_Control.Chassis_State != Chassis_FOLLOW
@@ -404,6 +404,12 @@ int8_t Chassis_Off_Ground_Fun(Chassis_Control_StructTypedef *Chassis_Control_Str
         return 0;
     }
 
+    if(Off_ground_Flag_Last==0&&WheelLeg_Chassis_Off_ground_Struct.Leg_Left_Off_ground==1)
+    {
+        Off_ground_Flag_Last = 1;
+        WheelLeg_Chassis_Off_ground_Struct.Leg_Length_Target_End = Chassis_Control_Struct->Chassis_Control.Leg_Length_Target;
+    }
+    
     /*===| 腿相对世界竖直的摆角(rad),与LQR状态量State[1]、State[7]保持一致 |===*/
     const float L_theta = ( Chassis_Control_Struct->Leg_Left.Angle_Feedback  - (Chassis_Control_Struct->Chassis_Control.Pitch))*Angle2Radain;
     const float R_theta = (-Chassis_Control_Struct->Leg_Right.Angle_Feedback - (Chassis_Control_Struct->Chassis_Control.Pitch))*Angle2Radain;
