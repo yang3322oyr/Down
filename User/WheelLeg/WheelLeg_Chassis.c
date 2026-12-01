@@ -51,6 +51,7 @@ const float Chassis_Jump_Fold_Tick   = 0.08f;
 const float Chassis_Jump_Air_Torque_K = 0.25f;
 
 //Chassis_Up_Step_Fun上台阶函数相关宏定义
+//腿摆角θ = 腿相对世界竖直的摆角(°),换算rad后对应十状态LQR的State[4]、State[6],双腿后摆θ为正
 //腿摆角θ = 腿相对世界竖直的摆角(°),与LQR状态量State[1]、State[7]一致,双腿后摆θ为正
 //磕碰检测阈值(需根据当前车辆LQR参数反映出的关节软硬实际调节)
 #define Chassis_Up_Step_Angle_Gate 			14.0f		//双腿摆角检测阈值(°)
@@ -364,6 +365,7 @@ int8_t Chassis_Smooth_Restand_Fun(Chassis_Control_StructTypedef *Chassis_Control
  * @attention 仅在底盘平衡状态(Chassis_FOLLOW、Chassis_SPIN)下检测,跳跃、磕台阶、失能、倒地时不检测
  * 
  * @note 参数注意：
+ * @note 腿摆角θ取腿相对世界竖直的摆角(rad),与十状态LQR的State[4]、State[6]一致
  * @note 腿摆角θ取腿相对世界竖直的摆角(rad),与LQR状态量State[1]、State[7]一致
  * @note 沿杆的力伸腿方向为正方向,摆角力矩左(右)腿从左(右)看逆时针为正方向
  * @note Pitch范围:-180~180度,车水平正置时Pitch为0度(腿摆角计算与LQR一样带2.5°安装偏置)
@@ -668,6 +670,7 @@ int8_t Chassis_Jump_Fun(Chassis_Control_StructTypedef *Chassis_Control_Struct)
  * @attention 必须在WheelLeg_LQR_Output之后、WheelLeg_Output之前调用,否则目标会被覆盖或本周期不生效
  * 
  * @note 参数注意：
+ * @note 腿摆角θ = 腿相对世界竖直的摆角(°),换算rad后对应十状态LQR的State[4]、State[6],双腿后摆θ为正
  * @note 腿摆角θ = 腿相对世界竖直的摆角(°),与LQR状态量State[1]、State[7]一致,双腿后摆θ为正
  * @note 摆角力矩左(右)腿从左(右)看逆时针为正方向,与LQR_Link_Torque_Target[1]同号
  * 
@@ -752,6 +755,7 @@ int8_t Chassis_Up_Step_Fun(Chassis_Control_StructTypedef *Chassis_Control_Struct
         return 0;
     }
 
+    /*===| 左腿世界摆角/角速度换算rad/rad/s后对应十状态LQR的State[4]、State[5] |===*/
     /*===| 腿相对世界竖直的摆角(°)与摆角速度(rad/s),与LQR状态量State[1]、State[2]一致 |===*/
     // const float L_theta = Chassis_Control_Struct->Leg_Left.Angle_Feedback;
     // const float R_theta =-Chassis_Control_Struct->Leg_Right.Angle_Feedback;
