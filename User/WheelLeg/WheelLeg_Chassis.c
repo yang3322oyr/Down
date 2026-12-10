@@ -259,10 +259,10 @@ int8_t Chassis_Smooth_Restand_Fun(Chassis_Control_StructTypedef *Chassis_Control
 		
 		
 		/*===| 摆腿到位:锁存当前腿长(自由腿长)并进入收腿阶段 |===*/
-		if(fabsf(L_Total_End - Chassis_Control->Leg_Left.Total_Angle_Target) < 0.05f
+		if((fabsf(L_Total_End - Chassis_Control->Leg_Left.Total_Angle_Target) < 0.05f
 		&& fabsf(R_Total_End - Chassis_Control->Leg_Right.Total_Angle_Target) < 0.05f
 		&& fabsf(L_Angle_Err) < 5.0f
-		&& fabsf(R_Angle_Err) < 5.0f
+		&& fabsf(R_Angle_Err) < 5.0f)
         ||(Caculate_Included_Angle(Chassis_Control->Leg_Left.Total_Angle_Feedback, 90.0f)<30&&Caculate_Included_Angle(Chassis_Control->Leg_Left.Total_Angle_Feedback, 90.0f)>0.0f
            &&Caculate_Included_Angle(Chassis_Control->Leg_Right.Total_Angle_Feedback, -90.0f)>-30&&Caculate_Included_Angle(Chassis_Control->Leg_Right.Total_Angle_Feedback, -90.0f)<0.0f ))
 		{

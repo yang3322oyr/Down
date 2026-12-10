@@ -18,6 +18,7 @@
 #include "Function.h"
 #include "SuperCap_Driver.h"
 #include "Chassis.h"
+#include <math.h>   //atan2f/sqrtf
 
 /*===| 机器人整体状态数据结构体 |===*/
 RoboControl_StructTypeDef RoboControl_Struct;
@@ -38,6 +39,19 @@ extern float Tof_Displacement_M;//m
 //0：正常跳跃
 //1：自动跳跃
 uint8_t Jump_Automatic = 0;
+
+/*===| 底盘全向运动(自转中平移 / 先转向后前进)的中间状态 |===*/
+static float   Chassis_Dir_Slow      = 0.0f;  //已平滑的目标方向(相对云台, 前=0, 左=+90°), 与 Target_Direction_Err 同向
+static float   Chassis_Dir_Err_Raw   = 0.0f;  //底盘当前朝向与目标方向的真实夹角(°, 未折回±90°; 自转曲线与速度投影用它)
+static uint8_t Chassis_Speed_Release = 0;     //0:还在转向, 速度锁0; 1:已进允许角度, 速度直接放行
+
+/*===| 全向运动参数(只在本文件使用) |===*/
+#define Chassis_Dir_Slew_Speed       230.0f   //目标方向相位变化率(°/s): 约两个自转周期(2*2π/8≈1.57s)走完360°
+#define Chassis_Dir_Release_Angle     25.0f   //非自转时: 朝向误差≤25°才放行速度; >25°先原地转向
+#define Chassis_Dir_Release_Hys       30.0f   //回差: 误差>30°重新锁住, 防止在25°门限附近反复开关
+#define Chassis_Dir_Compensation      -135.0f   //相位延迟补偿，正反转数值相反
+#define Chassis_Speed_DeadZone         0.05f  //摇杆死区(m/s): 小于它算回中, 目标方向回到"正对云台"
+// #define Chassis_Dir_Sign              (-1.0f) //摇杆X(右正)->目标方向角; 实测左右反了就把这里改成 -1.0f
 
 //跳至最高点的时间T,可调整
 float Jump_to_High_Max_Time = 0.15;//s
@@ -255,6 +269,9 @@ void Robo_Task(void *argument)
         /*===| 控制参数限幅 |===*/              
 		Limit_float(&RoboControl_Struct.Leg_Length,Leg_Length_Max,Leg_Length_Min);
 				
+        /*===| 摇杆速度矢量 -> 底盘前向速度 + 目标朝向(必须先于 Get_Chassis_Wz) |===*/
+        Get_Robo_Chassis_Speed();
+
         /*===| 根据底盘运动状态得到Wz |===*/  
 		Get_Chassis_Wz();		
         
@@ -279,7 +296,14 @@ void Robo_Task(void *argument)
         if(Remote_Control_Struct.If_Remote_Connect == 0 && IF_Chassis_Online == 0)
         {
             Robo_Stop();
-            memset(&Remote_Control_Struct.Mouse_Speed_X, 0, 30);
+            Remote_Control_Struct.RC_Left_X = 0;
+            Remote_Control_Struct.RC_Left_Y = 0;
+            Remote_Control_Struct.RC_Right_X = 0;
+            Remote_Control_Struct.RC_Right_Y = 0;
+            Remote_Control_Struct.Mouse_Speed_X = 0;
+            Remote_Control_Struct.Mouse_Speed_Y = 0;
+            Remote_Control_Struct.Mouse_Press_L = 0;
+            Remote_Control_Struct.Mouse_Press_R = 0;
         }
 		
 //		//电管底盘失能 机器人也失能 防止重使能关节乱动
@@ -306,31 +330,12 @@ void Get_Chassis_Wz(void)
     else if(RoboControl_Struct.Chassis_State == Chassis_FOLLOW
     ||      RoboControl_Struct.Chassis_State == Chassis_UpStep)//上台阶准备态运控与跟随一致
     {
-        if(RoboControl_Struct.Yaw_Err<90.0f&&RoboControl_Struct.Yaw_Err>-90.0f)
-        {
-            RoboControl_Struct.Target_Direction_Flag = 0;
-        }
-        else
-        {
-            RoboControl_Struct.Target_Direction_Flag = 1;
-        }
-        if(RoboControl_Struct.Target_Direction_Flag == 0)
-        {
-            RoboControl_Struct.Target_Direction_Err = RoboControl_Struct.Yaw_Err;
-        }
-        else
-        {
-            if(RoboControl_Struct.Yaw_Err>0.0f)
-            {
-                RoboControl_Struct.Target_Direction_Err = RoboControl_Struct.Yaw_Err - 180.0f;
-            }
-            else
-            {
-                RoboControl_Struct.Target_Direction_Err = RoboControl_Struct.Yaw_Err + 180.0f;
-            }
-            
-        }
-       
+        /* @note 目标朝向已由 Get_Robo_Chassis_Speed 折算进 Target_Direction_Err(折回±90°, 就近对准),
+         *       这里只需要让 Wz 环把它拉到 0, 不再需要 Target_Direction_Flag 的 0/180 判断。
+         *       保持 Target_Direction 恒为 0, 与 WheelLeg_LQR 里
+         *       (Target_Direction - Target_Direction_Err) 的用法保持一致。 */
+        RoboControl_Struct.Target_Direction_Flag = 0;
+
 		PID_Position_Calculate(&RoboWz_PID_Struct, RoboControl_Struct.Target_Direction, RoboControl_Struct.Target_Direction_Err);
         RoboControl_Struct.Robo_Target_Wz = RoboWz_PID_Struct.Output;
 
@@ -339,29 +344,38 @@ void Get_Chassis_Wz(void)
     /*===| 底盘小陀螺 |===*/
     else if(RoboControl_Struct.Chassis_State == Chassis_SPIN)
     {
-        /*===| 小陀螺得到Wz,每次切换正反转 |===*/
+        /*===| 小陀螺变速旋转: Wz = 平移量 - 幅值*cos(2*目标方向夹角) |===*/
+        /* @note 夹角取 Chassis_Dir_Err_Raw = 底盘朝向与"摇杆目标速度方向"的夹角(°), 乘2后:
+         * @note   对准目标方向(0°)与反向对准(±180°) -> 平移量-幅值 = 7.5 rad/s(最慢);
+         * @note   ±90°(速度投影为0, 只能侧向) -> 平移量+幅值 = 13.5 rad/s(最快)。
+         * @note 这样底盘在"能出力前进"的角度段放慢, 在"只能侧向"的角度段加快, 配合
+         * @note Robo_Chassis_Speed 的 ±投影, 就得到自转中的全向平移。
+         * @note SPIN_Direction_Flag 仍只决定整体旋转方向(每次切换正反转), 不改变本曲线形状。 */
+        RoboControl_Struct.Target_Direction_Flag = 0;
+        float SPIN_Wz_Target = Robo_Wz_MidSpeed
+                             - Robo_Wz_MaxMinSpeed * arm_cos_f32(2.0f * Chassis_Dir_Err_Raw * Angle2Radain);
         if(RoboControl_Struct.SPIN_Direction_Flag)
         {
-            RoboControl_Struct.Robo_Target_Wz = Robo_Wz_MaxSpeed;
+            RoboControl_Struct.Robo_Target_Wz = SPIN_Wz_Target;
         }                                                         
         else 
         {
-            RoboControl_Struct.Robo_Target_Wz = -Robo_Wz_MaxSpeed;
+            RoboControl_Struct.Robo_Target_Wz = -SPIN_Wz_Target;
         }
         /*===| 根据档位限制旋转速度，遥控器控制状态不限制 |===*/
 			switch(RoboControl_Struct.Chassis_Speed_Level)
 			{
 				case 1:
-					RoboControl_Struct.Robo_Target_Wz = RoboControl_Struct.Robo_Target_Wz*(6.0f/12.0f);
+					RoboControl_Struct.Robo_Target_Wz = RoboControl_Struct.Robo_Target_Wz*0.5f;
 					break; 
 				case 2:
-					RoboControl_Struct.Robo_Target_Wz = RoboControl_Struct.Robo_Target_Wz*(7.50f/12.0f);
+					RoboControl_Struct.Robo_Target_Wz = RoboControl_Struct.Robo_Target_Wz*0.625f;
 					break;
 				case 3:
-					RoboControl_Struct.Robo_Target_Wz = RoboControl_Struct.Robo_Target_Wz*(9.00f/12.0f);
+					RoboControl_Struct.Robo_Target_Wz = RoboControl_Struct.Robo_Target_Wz*0.75f;
 					break;
 				case 4:
-					RoboControl_Struct.Robo_Target_Wz = RoboControl_Struct.Robo_Target_Wz*(10.5f/12.0f);
+					RoboControl_Struct.Robo_Target_Wz = RoboControl_Struct.Robo_Target_Wz*0.85;
 					break; 
 				case 5:
 					RoboControl_Struct.Robo_Target_Wz = RoboControl_Struct.Robo_Target_Wz;
@@ -371,6 +385,97 @@ void Get_Chassis_Wz(void)
     }
 }
 
+/**
+ * @brief 摇杆速度矢量(云台系 Vx右/Vy前) -> 底盘前向速度 + 目标朝向
+ * @note  1. 摇杆方向(相对云台: 前=0°, 摇杆向右为正角; 正角对应车头该往哪边转由 Chassis_Dir_Sign 标定);
+ * @note     摇杆回中时目标方向回到"正对云台";
+ * @note  2. 自转时目标方向的相位限速平滑(约两个自转周期走完360°), 不自转时直接跟随;
+ * @note  3. 夹角折回 ±90° 交给 Wz 环 => 最小角度转向: 正对或倒着走, 取更近的一侧;
+ * @note  4. 前进速度 = |V|*cos(夹角) 投影到本车前进轴, 天然带正负号;
+ * @note  5. 非自转时夹角 >25° 先原地转向(速度锁0), ≤25° 后把目标速度直接给出去(不做斜坡);
+ * @note  6. 自转时不再设门限, 速度随 夹角 自动 ± 交替, 叠加自转即"边转边按摇杆方向平移"。
+ */
+void Get_Robo_Chassis_Speed(void)
+{
+    float Vx = RoboControl_Struct.Robo_Target_Vx;   //云台系: 右为正
+    float Vy = RoboControl_Struct.Robo_Target_Vy;   //云台系: 前为正
+    float V_Mag = sqrtf(Vx * Vx + Vy * Vy);
+    float Dir_Stick = 0.0f;
+    float Angle_Err = 0.0f;
+    float Speed_Cmd = 0.0f;
+
+    /*===| 1. 摇杆 -> 目标方向(相对云台: 前=0°, 摇杆向右为正角) |===*/
+    if(V_Mag > Chassis_Speed_DeadZone)
+    {
+        if(RoboControl_Struct.Chassis_State == Chassis_SPIN)
+        Dir_Stick = atan2f(-1.0f * Vx, Vy) * Radain2Angle+Chassis_Dir_Compensation*(RoboControl_Struct.SPIN_Direction_Flag?1:-1);
+        else
+        Dir_Stick = atan2f(-1.0f * Vx, Vy) * Radain2Angle;
+    }
+    else
+    {
+        /*摇杆回中: 不驱动, 目标方向回到"正对云台";
+         *取正方向还是反方向, 由下面 ±90° 折回按最小角度自动选择*/
+        V_Mag     = 0.0f;
+        Dir_Stick = 0.0f;
+    }
+
+    /*===| 2. 目标方向相位: 自转时限速平滑(约两个自转周期走完360°), 不自转直接跟随 |===*/
+    if(RoboControl_Struct.Chassis_State == Chassis_SPIN)
+    {
+        //限制Chassis_Dir_Slow变化速度和最小弧方向改变
+        Angle_Err = Dir_Stick - Chassis_Dir_Slow;
+        while(Angle_Err >  180.0f) Angle_Err -= 360.0f;
+        while(Angle_Err < -180.0f) Angle_Err += 360.0f;
+        Limit_float(&Angle_Err, Chassis_Dir_Slew_Speed * RoboControl_Struct.Dt,
+                               -Chassis_Dir_Slew_Speed * RoboControl_Struct.Dt);
+        Chassis_Dir_Slow += Angle_Err;
+        while(Chassis_Dir_Slow >  180.0f) Chassis_Dir_Slow -= 360.0f;
+        while(Chassis_Dir_Slow < -180.0f) Chassis_Dir_Slow += 360.0f;
+    }
+    else
+    {
+        /*非自转: 目标方向直接跟随摇杆(回中即 0°), 不做过渡*/
+        Chassis_Dir_Slow = Dir_Stick;
+    }
+
+    /*===| 3. "当前朝向 - 目标方向"(与 Wz PID / LQR 里 Target_Direction_Err 的约定一致) |===*/
+    Chassis_Dir_Err_Raw = RoboControl_Struct.Yaw_Err - Chassis_Dir_Slow;
+    while(Chassis_Dir_Err_Raw >  180.0f) Chassis_Dir_Err_Raw -= 360.0f;
+    while(Chassis_Dir_Err_Raw < -180.0f) Chassis_Dir_Err_Raw += 360.0f;
+
+    /*===| 4. 折回 ±90°: 最小角度转向(正对或倒着走, 取更近的一侧), 交给 Wz 环 |===*/
+    Angle_Err = Chassis_Dir_Err_Raw;
+    if(Angle_Err >  90.0f) Angle_Err -= 180.0f;
+    if(Angle_Err < -90.0f) Angle_Err += 180.0f;
+    RoboControl_Struct.Target_Direction_Err = Angle_Err;
+
+    /*===| 5. 前进速度: 投影到本车前进轴(cos 为偶函数, 倒着走时自然为负) |===*/
+    Speed_Cmd = V_Mag * arm_cos_f32(Chassis_Dir_Err_Raw * Angle2Radain);
+
+    if(RoboControl_Struct.Chassis_State == Chassis_SPIN
+    || RoboControl_Struct.Chassis_State == Chassis_Jump)
+    {
+        /*自转/空中: 直接按投影给速度(空中保持原有动量, 不做"先转向"门限)*/
+        RoboControl_Struct.Robo_Chassis_Speed = Speed_Cmd;
+        Chassis_Speed_Release = 1;
+    }
+    else if(RoboControl_Struct.Chassis_State == Chassis_FOLLOW
+         || RoboControl_Struct.Chassis_State == Chassis_UpStep)
+    {
+        /*非自转: 朝向误差 >25° 先原地转向(速度锁0); ≤25° 后把目标速度直接给出去(不做斜坡)*/
+        float Abs_Err = fabsf(RoboControl_Struct.Target_Direction_Err);
+        if     (Abs_Err <= Chassis_Dir_Release_Angle) Chassis_Speed_Release = 1;
+        else if(Abs_Err >= Chassis_Dir_Release_Hys)   Chassis_Speed_Release = 0;
+
+        RoboControl_Struct.Robo_Chassis_Speed = Chassis_Speed_Release ? (Speed_Cmd) : 0.0f;
+    }
+    else
+    {
+        RoboControl_Struct.Robo_Chassis_Speed = 0.0f;
+        Chassis_Speed_Release = 0;
+    }
+}
 
 /**
  * @brief 输入参数低通滤波
@@ -582,7 +687,7 @@ void RemoteControl_Bool(void)
 		{
 			if(RoboControl_Struct.Chassis_State != Chassis_SPIN)
 			{
-				INS_Data_Self.Yaw_Round = 0;
+				// INS_Data_Self.Yaw_Round = 0;
 			}
 			RoboControl_Struct.Chassis_State = Chassis_SPIN;
 		}
@@ -592,7 +697,7 @@ void RemoteControl_Bool(void)
 			{
 				RoboControl_Struct.Chassis_State = Chassis_FOLLOW;
 				RoboControl_Struct.SPIN_Direction_Flag = !RoboControl_Struct.SPIN_Direction_Flag;
-				INS_Data_Self.Yaw_Round = 0;
+				// INS_Data_Self.Yaw_Round = 0;
 			}
 			
 		}
@@ -901,7 +1006,7 @@ void Robo_Restart(void)
 	RoboControl_Struct.Leg_Length = Leg_Length_Min;
 	RoboControl_Struct.Jump_Level = 1;
 
-	INS_Data_Self.Yaw_Round  = 0;
+	// INS_Data_Self.Yaw_Round  = 0;
 
 }
 

@@ -174,8 +174,7 @@ void Get_Control_Data(Chassis_Control_StructTypedef *Chassis_Control_Struct)
     }
 
     //底盘运动目标速度
-    Chassis_Control_Struct->Chassis_Control.Vy_Target = RoboControl_Struct.Robo_Target_Vy;
-    Chassis_Control_Struct->Chassis_Control.Vx_Target = RoboControl_Struct.Robo_Target_Vx;
+    Chassis_Control_Struct->Chassis_Control.Vy_Target = RoboControl_Struct.Robo_Chassis_Speed;
     Chassis_Control_Struct->Chassis_Control.Wz_Speed_Target = RoboControl_Struct.Robo_Target_Wz;
 
     Chassis_Control_Struct->Chassis_Control.Jump_Level = RoboControl_Struct.Jump_Level;
