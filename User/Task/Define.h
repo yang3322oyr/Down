@@ -6,6 +6,9 @@
 #ifndef __Define__
 #define __Define__
 
+//LQR参数
+#define SJ_or_Zzz_LQR 0
+
 ////////////////////////////////////////////////////////////////////
 //                                                               //
 // 修改了CANID后接收数据不用动，需要在发送函数处根据ID重新排序 //
@@ -47,13 +50,10 @@
 
 /*===| 底盘相关参数定义 |===*/
 
-    //LQR参数
-    #define SJ_or_Zzz_LQR 0
-
     #define Chassis_Wheel_Radius                0.06f   //轮半径
     #define Chassis_RPM_to_m_s                  2.0f*PI*Chassis_Wheel_Radius/(60.0f*Motor_3508_Reduction)  //底盘RPM转换成m/s的系数
-    #define Robo_Wz_MaxMinSpeed                 3.0f    //机器Z速度幅值
-    #define Robo_Wz_MidSpeed                    10.5f    //机器Z速度平移量
+    #define Robo_Wz_MaxMinSpeed                 2.0f    //机器Z速度幅值:   A  |  C+A*sin(机身正方向相对云台角度)
+    #define Robo_Wz_MidSpeed                    10.0f   //机器Z速度平移量: C  |  C+A*sin(机身正方向相对云台角度)
 #if (SJ_or_Zzz_LQR)
 
 	#define Chassis_Acc                         3.0f     //底盘加速度

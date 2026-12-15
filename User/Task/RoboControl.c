@@ -521,8 +521,10 @@ void RemoteControl_Float(void)
         if(RoboControl_Struct.Target_Direction_Flag) RoboControl_Struct.Robo_Target_Vy = -RoboControl_Struct.Robo_Target_Vy;
 
 	   /*===| 底盘静止状态下 以云台为正方向 左摇杆直接控制底盘全向移动 先转向再前进 与云台控制解耦 |===*/
-	   if(RoboControl_Struct.Chassis_State == Chassis_FOLLOW || RoboControl_Struct.Chassis_State == Chassis_SPIN
-	   || RoboControl_Struct.Chassis_State == Chassis_UpStep)//上台阶准备态运控与跟随一致
+	   if((RoboControl_Struct.Chassis_State == Chassis_FOLLOW
+       || RoboControl_Struct.Chassis_State == Chassis_SPIN
+	   || RoboControl_Struct.Chassis_State == Chassis_UpStep)
+       && Remote_Control_Struct.RC_Side<0.7f&&Remote_Control_Struct.RC_Side>-0.7f)//上台阶准备态运控与跟随一致
 	   {
 		   switch(RoboControl_Struct.Chassis_Speed_Level)
 			{

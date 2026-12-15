@@ -136,16 +136,15 @@ void Get_Control_Data(Chassis_Control_StructTypedef *Chassis_Control_Struct)
 /*===| RoboControl_Struct数据赋值 |===*/
     //地盘状态赋值
     static Chassis_State_EnumTypedef Chassis_State_Last;
-    static Chassis_State_EnumTypedef RoboControl_State_Last;
     if(Chassis_Control_Struct->Chassis_Control.Chassis_State != Chassis_State_Last)
     {
         RoboControl_Struct.Chassis_State = Chassis_Control_Struct->Chassis_Control.Chassis_State;
         Chassis_State_Last = Chassis_Control_Struct->Chassis_Control.Chassis_State;
     }
-    else if(RoboControl_Struct.Chassis_State != RoboControl_State_Last)
+    else if(RoboControl_Struct.Chassis_State != Chassis_State_Last)
     {
         Chassis_Control_Struct->Chassis_Control.Chassis_State = RoboControl_Struct.Chassis_State;
-        RoboControl_State_Last = RoboControl_Struct.Chassis_State;
+        Chassis_State_Last = Chassis_Control_Struct->Chassis_Control.Chassis_State;
     }
     //标志位状态赋值
     if(RoboControl_Struct.Chassis_Control_Flag.Chassis_Flag_Reset == 1)

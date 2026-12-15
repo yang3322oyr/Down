@@ -46,7 +46,7 @@ const float Chassis_Jump_Fold_Slope_Up      = 10.0f;
 //各子状态到位确认时间(s)
 const float Chassis_Jump_Ready_Tick = 0.06f;
 const float Chassis_Jump_Push_Tick   = 0.03f;
-const float Chassis_Jump_Fold_Tick   = 0.08f;
+const float Chassis_Jump_Fold_Tick   = 0.15f;
 //空中摆角力矩权重
 const float Chassis_Jump_Air_Torque_K = 0.25f;
 
@@ -75,7 +75,8 @@ const float Chassis_Jump_Air_Torque_K = 0.25f;
 #define Chassis_Detect_Support_Force 		65.0f		//单腿离地检测支撑力阈值(N)
 //离地检测Z轴加速度阈值(m/s²),防止降腿时腿长PID输出打负向限幅导致的误判
 #define Chassis_Detect_Acceleration_Z 		(-7.0f)
-
+#define Off2On_Length_Tim_Max               0.5f        //Off2On_Length_Tim等于时腿长刚好变为初始目标(不要大于1.0f)
+// #define Off_Ground_Time_2_Length_Target_K   0.5f        //离地时间与缓冲腿长
 
 WheelLeg_Chassis_Off_ground_StructTypeDef WheelLeg_Chassis_Off_ground_Struct;
 
@@ -392,6 +393,7 @@ int8_t Chassis_Smooth_Restand_Fun(Chassis_Control_StructTypedef *Chassis_Control
  *=========================================================================================*/
 int8_t Chassis_Off_Ground_Fun(Chassis_Control_StructTypedef *Chassis_Control_Struct)
 {
+    static float Off2On_Length_Tim = 0.0f;
     static uint8_t Off_ground_Flag_Last = 0;
     /*===| 上台阶过程中不检测离地:磕台阶时双腿会大幅后摆,避免误判为离地(同时清掉旧标志位) |===*/
     /*===| 非平衡状态不检测:清除标志位 |===*/
@@ -406,10 +408,32 @@ int8_t Chassis_Off_Ground_Fun(Chassis_Control_StructTypedef *Chassis_Control_Str
         return 0;
     }
 
-    if(Off_ground_Flag_Last==0&&WheelLeg_Chassis_Off_ground_Struct.Leg_Left_Off_ground==1)
+    //缓冲腿长
+    //进入离地
+    if(Off_ground_Flag_Last==0&&Chassis_Control_Struct->WheelLeg_Control_Flag.Off_ground_Flag==1)
     {
         Off_ground_Flag_Last = 1;
-        WheelLeg_Chassis_Off_ground_Struct.Leg_Length_Target_End = Chassis_Control_Struct->Chassis_Control.Leg_Length_Target;
+        WheelLeg_Chassis_Off_ground_Struct.Leg_Length_Target_End  = Chassis_Control_Struct->Chassis_Control.Leg_Length_Target;
+        Chassis_Control_Struct->Chassis_Control.Leg_Length_Target = 0.35f;
+    }
+    //退出离地
+    else if(Off_ground_Flag_Last==1&&Chassis_Control_Struct->WheelLeg_Control_Flag.Off_ground_Flag==0)
+    {
+        Off_ground_Flag_Last = 0;
+        Off2On_Length_Tim = 0.0f;
+    }
+    //非离地
+    else if(Off_ground_Flag_Last==0&&Chassis_Control_Struct->WheelLeg_Control_Flag.Off_ground_Flag==0)
+    {
+        if(Off2On_Length_Tim<1.0f)
+        {
+            Off2On_Length_Tim += Chassis_Control_Struct->Chassis_Dt;
+        }
+        if(Off2On_Length_Tim<Off2On_Length_Tim_Max)
+        {
+            Chassis_Control_Struct->Chassis_Control.Leg_Length_Target = 0.35f + (WheelLeg_Chassis_Off_ground_Struct.Leg_Length_Target_End*2 - 0.7f)*Off2On_Length_Tim;//0.35f*(0.5f-Off2On_Length_Tim)*2 + WheelLeg_Chassis_Off_ground_Struct.Leg_Length_Target_End*(Off2On_Length_Tim)*2
+        }
+
     }
     
     /*===| 腿相对世界竖直的摆角(rad),与LQR状态量State[1]、State[7]保持一致 |===*/
@@ -433,6 +457,7 @@ int8_t Chassis_Off_Ground_Fun(Chassis_Control_StructTypedef *Chassis_Control_Str
     &&WheelLeg_Chassis_Off_ground_Struct.Cooldown_Time == 0.0f)
     {
         Chassis_Control_Struct->WheelLeg_Control_Flag.Off_ground_Flag = 1;
+        WheelLeg_Chassis_Off_ground_Struct.Cooldown_Time = 0.5f;
     }
     else
     {

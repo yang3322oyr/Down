@@ -576,7 +576,8 @@ static void WheelLeg_LQR_add_six_state(Chassis_Control_StructTypedef *Chassis_Co
 
 static float LQR_K_calc(const float *coe,const float len)
 {
-  float K = coe[0]*len*len*len + coe[1]*len*len + coe[2]*len + coe[3];
+//   float K = coe[0]*len*len*len + coe[1]*len*len + coe[2]*len + coe[3];
+  float K = ((coe[0]*len + coe[1])*len + coe[2])*len + coe[3];
 	
   return K;
 }
