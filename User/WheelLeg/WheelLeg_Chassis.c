@@ -30,23 +30,25 @@
 //蓄力到位腿长阈值(m)
 const float Chassis_Jump_Ready_Link_Arrive = 0.16f;
 //跳跃等级对应蹬伸腿长(m)
-const float  Chassis_Jump_Push_Leg_Length_1 = 0.20f;
-const float  Chassis_Jump_Push_Leg_Length_2 = 0.25f;
-const float  Chassis_Jump_Push_Leg_Length_3 = 0.33f;
+const float  Chassis_Jump_Push_Leg_Length_1 = 0.22f;
+const float  Chassis_Jump_Push_Leg_Length_2 = 0.27f;
+const float  Chassis_Jump_Push_Leg_Length_3 = 0.35f;
 //收腿到位腿长阈值(m)
 const float Chassis_Jump_Fold_Link_Arrive = 0.17f;
 //跳跃结束腿长(m)
 const float Chassis_Jump_End_Leg_length     = 0.20f;
 //蹬腿沿杆力最大前馈(N，伸腿方向为正)与实际前馈权重的变化速率(0->1,需要1/Chassis_Jump_Push_Slope_Up时间)
-const float Chassis_Jump_Push_Link_F        = 330.0f;
-const float Chassis_Jump_Push_Slope_Up      = 25.0f;
+const float Chassis_Jump_Push_Link_F        = 380.0f;
+const float Chassis_Jump_Push_Slope_Up      = 30.0f;
 //空中收腿沿杆力最大前馈(N，收腿方向为负)与其实际前馈权重的变化速率(0->1,需要1/Chassis_Jump_Fold_Slope_Up时间)
 const float Chassis_Jump_Fold_Link_F        = -50.0f;
 const float Chassis_Jump_Fold_Slope_Up      = 10.0f;
 //各子状态到位确认时间(s)
 const float Chassis_Jump_Ready_Tick = 0.06f;
 const float Chassis_Jump_Push_Tick   = 0.03f;
-const float Chassis_Jump_Fold_Tick   = 0.15f;
+const float Chassis_Jump_1_Fold_Tick   = 0.15f;
+const float Chassis_Jump_2_Fold_Tick   = 0.2f;
+const float Chassis_Jump_3_Fold_Tick   = 0.28f;
 //空中摆角力矩权重
 const float Chassis_Jump_Air_Torque_K = 0.25f;
 
@@ -629,6 +631,25 @@ int8_t Chassis_Jump_Fun(Chassis_Control_StructTypedef *Chassis_Control_Struct)
     /*===| 子状态3:空中调整快速收腿 |===*/
     else if(Chassis_Control_Struct->WheelLeg_Control_Flag.Chassis_Jump_FLag == 3&&Chassis_Control_Struct->Chassis_Control.Chassis_State == Chassis_Jump)
     {
+        float Chassis_Jump_Fold_Tick_;
+        switch(Chassis_Control_Struct->Chassis_Control.Jump_Level)
+        {
+            case 1:
+                Chassis_Jump_Fold_Tick_ = Chassis_Jump_1_Fold_Tick;
+                break;
+
+            case 2:
+                Chassis_Jump_Fold_Tick_ = Chassis_Jump_2_Fold_Tick;
+                break;
+
+            case 3:
+                Chassis_Jump_Fold_Tick_ = Chassis_Jump_3_Fold_Tick;
+                break;
+
+            default:
+                Chassis_Jump_Fold_Tick_ = Chassis_Jump_1_Fold_Tick;
+                break;
+        }
         //收腿前馈斜坡淡入
         K_slope += Chassis_Jump_Fold_Slope_Up * Chassis_Control_Struct->Chassis_Dt;
         Limit_float(&K_slope,1.0f,0.0f);
@@ -654,7 +675,7 @@ int8_t Chassis_Jump_Fun(Chassis_Control_StructTypedef *Chassis_Control_Struct)
         {
             Jump_state_change_Tim = 0.0f;
         }
-        if(Jump_state_change_Tim >= Chassis_Jump_Fold_Tick)
+        if(Jump_state_change_Tim >= Chassis_Jump_Fold_Tick_)
         {
             K_slope = 0.0f;
             Jump_state_change_Tim = 0.0f;
