@@ -14,10 +14,12 @@ typedef enum
 	KeyboardMouse,
 } Robo_Controler_EnumTypedef;
 
+extern volatile Chassis_State_EnumTypedef Chassis_State;//底盘运动状态
+
 /*===| 机器人整体状态数据结构体定义 |===*/
 typedef struct
 {
-    uint8_t Robo_Enable;                    //是否启动机器人
+    volatile uint8_t Robo_Enable;                    //是否启动机器人
 	float Smooth_Start_K;                   //平滑启动比例，用于缓失能
 
 	Robo_Controler_EnumTypedef Controler;   //控制方式
@@ -25,7 +27,7 @@ typedef struct
 
 /*===| 底盘控制 |===*/
 
-	Chassis_State_EnumTypedef Chassis_State;//底盘运动状态
+	// volatile Chassis_State_EnumTypedef Chassis_State;//底盘运动状态
     WheelLeg_Control_Flag_StructTypeDef Chassis_Control_Flag;
     uint8_t Slow_RESET_Flag;    //0:LQR自起，1:PID倒地缓自起
     

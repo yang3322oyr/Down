@@ -18,12 +18,8 @@
 #include "Function.h"
 #include "SuperCap_Driver.h"
 #include "Chassis.h"
-#include "WheelLeg_LQR.h"
 #include "Tof_Driver.h"
 #include <math.h>   //atan2f/sqrtf
-
-/* 当前SJ_or_Zzz_LQR=0分支的WheelLeg_LQR.h只声明了类型,这里补上定义在WheelLeg_LQR.c的全局实例 */
-extern WheelLeg_LQR_StructTypeDef WheelLeg_LQR_Struct;
 
 /*===| 机器人整体状态数据结构体 |===*/
 RoboControl_StructTypeDef RoboControl_Struct;
@@ -72,24 +68,73 @@ float Chassis_Dir_Compensation_changes_Now_time = -135.0f;   //实时相位延�
 //允许自动跳跃的底盘速度范围(m/s):速度太低越不过去,速度太高来不及起跳
 #define Jump_Auto_Speed_Min_Mps             0.40f
 #define Jump_Auto_Speed_Max_Mps             3.00f
-//Robo_Task单周期合法范围(s):超过认为首帧/调试暂停
-#define Jump_Auto_Max_Dt_s                 0.10f
+// //Robo_Task单周期合法范围(s):超过认为首帧/调试暂停
+// #define Jump_Auto_Max_Dt_s                 0.10f
 
 /*===| 自动跳跃距离估计状态与调试观测 |===*/
-float Obj_Dis_Est = 0.0f;                   //当前障碍距离估计(m),沿车头方向为正
+float Object_Distance_Estimate = 0.0f;      //当前障碍距离估计(m),沿车头方向为正
 float Jump_Auto_Last_Tof_M = 0.0f;          //上一次被接受/用于积分起点的Tof距离(m)
 uint8_t Jump_Auto_Has_Estimate = 0U;        //1:已有距离估计基准
-uint8_t Jump_Auto_Using_Integration = 0U;   //1:本周期Tof无效或被突变抑制，正在用速度积分
+uint8_t Jump_Auto_Using_Integration = 0U;   //1:正在用速度积分；狗洞标定命中后本自动跳周期内保持1
+
+// /*===| 自动跳狗洞距离估计状态与调试观测 |===*/
+#define Leg_Length_Bad_Look_Max  0.34f     //几乎不可能观测狗洞距离腿长Max
+#define Leg_Length_Bad_Look_Min  0.17f     //几乎不可能狗洞距离腿长Min
+#define Leg_Length_Good_Look_Max  0.3f     //合适的观测狗洞距离腿长Max
+#define Leg_Length_Good_Look_Min  0.26f     //合适的观测狗洞距离腿长Min
+#define Jump_dog_door_Calibration_Distance_Max      3.5f    //狗洞距离标定最大值(m)
+#define Jump_dog_door_Calibration_Distance_Min      0.5f    //狗洞距离标定最小值(m)
+float Object_Distance_Calibration_Jump_dog_door;    //狗洞距离标定
+float Object_Distance_Estimate_Jump_dog_door;       //狗洞距离估测
+static float Jump_dog_door_Leg_Length_Last = 0.0f;          //上一次传入标定函数的腿长
+static float Jump_dog_door_Tof_Displacement_M_Last = 0.0f;  //上一次可用于标定的Tof距离
+static uint8_t Jump_Auto_DogDoor_Integration_Latched = 0U;  //1:已由狗洞标定进入速度积分，本次自动跳周期内锁存
+
 
 /**
  * @brief 清空自动跳跃距离估计状态
  */
 static void Jump_Auto_Clear(void)
 {
-    Obj_Dis_Est = 0.0f;
+    Object_Distance_Estimate = 0.0f;
     Jump_Auto_Last_Tof_M = 0.0f;
     Jump_Auto_Has_Estimate = 0U;
     Jump_Auto_Using_Integration = 0U;
+    Jump_Auto_DogDoor_Integration_Latched = 0U;
+    Jump_dog_door_Leg_Length_Last = 0.0f;
+    Jump_dog_door_Tof_Displacement_M_Last = 0.0f;
+}
+
+/**
+ * @brief 自动跳狗洞时标定距离
+ * @note 合适能测量到狗洞距离的腿长Chassis_Control_Struct.Chassis_Control.Leg_Length_Feebback:1.3-1.5
+ * @note 测量狗洞时距离超过Jump_dog_door_Calibration_Distance_Max判断无效
+ * 
+ * @param Tof_Displacement_M 
+ * @param Leg_Length Chassis_Control_Struct.Chassis_Control.Leg_Length_Feebback
+ * @return float 0:未标定，非零：已标定(0~Jump_dog_door_Calibration_Distance_Max)
+ */
+static float Jump_dog_door_Automatic(float Tof_Displacement_M,float Leg_Length)
+{
+    //上升沿
+    if(Leg_Length>=Leg_Length_Good_Look_Min&&Leg_Length>Jump_dog_door_Leg_Length_Last)
+    {
+        //发生跳变
+        if((Tof_Displacement_M>Jump_dog_door_Calibration_Distance_Max
+        || Tof_Displacement_M < Jump_dog_door_Calibration_Distance_Min)
+        && (Jump_dog_door_Tof_Displacement_M_Last>Jump_dog_door_Calibration_Distance_Min
+        && Jump_dog_door_Tof_Displacement_M_Last<Jump_dog_door_Calibration_Distance_Max))
+        {
+            if(Leg_Length >Leg_Length_Bad_Look_Max)
+			Buzzer_Set_SoundEffect(Buzzer_SoundEffect_Chassis_UpStep);
+            return Jump_dog_door_Tof_Displacement_M_Last;
+        }
+        else if(Tof_Displacement_M < Jump_dog_door_Calibration_Distance_Max
+             && Tof_Displacement_M > Jump_dog_door_Calibration_Distance_Min)
+        Jump_dog_door_Tof_Displacement_M_Last = Tof_Displacement_M;
+    }
+    Jump_dog_door_Leg_Length_Last = Leg_Length;
+    return 0.0f;
 }
 
 /**
@@ -100,74 +145,119 @@ static void Jump_Auto_Clear(void)
  * 以Tof_Displacement_M为当前障碍距离。若Tof_Displacement_M==0，或上一次与当前Tof
  * 都在0~Jump_Auto_Tof_Near_Range_Max_M范围内且发生超过Jump_Auto_Tof_Jump_Threshold_M
  * 的突变，则从最后一次接受的Tof距离起，用传入的Chassis_Speed积分推算当前距离：
- *     Obj_Dis_Est -= Chassis_Speed * Dt
+ *     Object_Distance_Estimate -= Chassis_Speed * Dt
  * 正向速度使障碍距离减小，倒车使距离增大。Tof大于该近距范围（包括从远距纠回近距）
  * 时，大突变视为正常的远距测距跳变，直接接受新的Tof值。
  */
 int8_t Jump_Automatic_Fun(float Chassis_Speed)
 {
+//估测距离
     float Dt = RoboControl_Struct.Dt;
     float Tof = Tof_Displacement_M;
-    float Jump_to_High_Max_Time_ = 0.0f;
+    float Jump_dog_door_Calibration_Distance = 0.0f;
+    uint8_t Jump_dog_door_Just_Calibrated = 0U;
     uint8_t Tof_Valid;
 
-    if(Jump_Automatic == 0U || RoboControl_Struct.Chassis_State != Chassis_FOLLOW)
+    if(Jump_Automatic == 0U || Chassis_State != Chassis_FOLLOW)
     {
         Jump_Auto_Clear();
         return 0;
     }
 
-    if(!isfinite(Dt) || !(Dt > 0.0f) || Dt > Jump_Auto_Max_Dt_s || !isfinite(Chassis_Speed))
-    {
-        Jump_Auto_Clear();
-        return 0;
-    }
+    // if(!isfinite(Dt) || !(Dt > 0.0f) || Dt > Jump_Auto_Max_Dt_s || !isfinite(Chassis_Speed))
+    // {
+    //     Jump_Auto_Clear();
+    //     return 0;
+    // }
 
-    Tof_Valid = (isfinite(Tof) && Tof > 0.0f) ? 1U : 0U;
-
-    if(Jump_Auto_Has_Estimate == 0U)
+    /*
+     * 进入自动跳后，由腿长上升和ToF可见性跳变标定狗洞距离；
+     * 不使用Chassis_Speed判断是否前冲，升降腿本身会诱导速度反馈。
+     * 首次标定成功后，本次自动跳周期内一直锁存为速度积分模式。
+     */
+    if(Jump_Auto_DogDoor_Integration_Latched == 0U)
     {
-        if(Tof_Valid == 0U)
+        Jump_dog_door_Calibration_Distance = Jump_dog_door_Automatic(
+            Tof, Chassis_Control_Struct.Chassis_Control.Leg_Length_Feebback);
+        if(Jump_dog_door_Calibration_Distance > 0.0f)
         {
-            Obj_Dis_Est = 0.0f;
-            return 0;
+            Jump_Auto_DogDoor_Integration_Latched = 1U;
+            Jump_dog_door_Just_Calibrated = 1U;
+            Object_Distance_Calibration_Jump_dog_door = Jump_dog_door_Calibration_Distance;
+            Object_Distance_Estimate_Jump_dog_door = Jump_dog_door_Calibration_Distance;
+            Jump_Auto_Last_Tof_M = Jump_dog_door_Calibration_Distance;
         }
-        Obj_Dis_Est = Tof;
-        Jump_Auto_Last_Tof_M = Tof;
-        Jump_Auto_Has_Estimate = 1U;
-        Jump_Auto_Using_Integration = 0U;
     }
-    else
+
+    if(Jump_Auto_DogDoor_Integration_Latched != 0U)
     {
-        /* 每周期先按传入速度外推上一次的有效距离，Tof有效时再用它重新锚定。 */
-        Obj_Dis_Est -= Chassis_Speed * Dt;
-        if(!isfinite(Obj_Dis_Est))
+        if(Jump_dog_door_Just_Calibrated != 0U)
+        {
+            Object_Distance_Estimate = Jump_dog_door_Calibration_Distance;
+            Jump_Auto_Has_Estimate = 1U;
+        }
+        else
+        {
+            /* 首次标定后的所有周期都只按Chassis_Speed积分，不再用ToF重新锚定。 */
+            Object_Distance_Estimate -= Chassis_Speed * Dt;
+        }
+        if(!isfinite(Object_Distance_Estimate))
         {
             Jump_Auto_Clear();
             return 0;
         }
+        Jump_Auto_Using_Integration = 1U;
+        Object_Distance_Estimate_Jump_dog_door = Object_Distance_Estimate;
+    }
+    else
+    {
+        Tof_Valid = (isfinite(Tof) && Tof > 0.0f) ? 1U : 0U;
 
-        if(Tof_Valid == 0U)
+        if(Jump_Auto_Has_Estimate == 0U)
         {
-            /* Tof无效/为0:保持速度积分得到的估测距离。 */
-            Jump_Auto_Using_Integration = 1U;
-        }
-        else if(Jump_Auto_Last_Tof_M <= Jump_Auto_Tof_Near_Range_Max_M
-             && Tof <= Jump_Auto_Tof_Near_Range_Max_M
-             && fabsf(Tof - Obj_Dis_Est) > Jump_Auto_Tof_Jump_Threshold_M)
-        {
-            /* 近距离内超过门限的突变:丢弃新值，继续用速度积分。 */
-            Jump_Auto_Using_Integration = 1U;
+            if(Tof_Valid == 0U)
+            {
+                Object_Distance_Estimate = 0.0f;
+                return 0;
+            }
+            Object_Distance_Estimate = Tof;
+            Jump_Auto_Last_Tof_M = Tof;
+            Jump_Auto_Has_Estimate = 1U;
+            Jump_Auto_Using_Integration = 0U;
         }
         else
         {
-            /* 正常Tof，或大于3.5m的远距突变:直接采用Tof作为当前距离。 */
-            Obj_Dis_Est = Tof;
-            Jump_Auto_Last_Tof_M = Tof;
-            Jump_Auto_Using_Integration = 0U;
+            /* 每周期先按传入速度外推上一次的有效距离，Tof有效时再用它重新锚定。 */
+            Object_Distance_Estimate -= Chassis_Speed * Dt;
+
+            //Obj_Dis_Est寄了
+            if(!isfinite(Object_Distance_Estimate))
+            {
+                Jump_Auto_Clear();
+                return 0;
+            }
+
+            //近距离内超过门限的突变:丢弃新值，继续用速度积分
+            //Tof无效/为0:保持速度积分得到的估测距离
+            if((Jump_Auto_Last_Tof_M <= Jump_Auto_Tof_Near_Range_Max_M
+                 && Tof <= Jump_Auto_Tof_Near_Range_Max_M
+                 && fabsf(Tof - Object_Distance_Estimate) > Jump_Auto_Tof_Jump_Threshold_M)
+                 || Tof_Valid == 0U)
+            {
+                Jump_Auto_Using_Integration = 1U;
+            }
+            else
+            {
+                /* 正常Tof，或大于3.5m的远距突变:直接采用Tof作为当前距离。 */
+                Object_Distance_Estimate = Tof;
+                Jump_Auto_Last_Tof_M = Tof;
+                Jump_Auto_Using_Integration = 0U;
+            }
         }
     }
 
+//判断是否跳
+    float Jump_to_High_Max_Time_ = 0.0f;
     /* 速度不在可跳范围:太低越不过去,太高来不及 */
     if(Chassis_Speed < Jump_Auto_Speed_Min_Mps || Chassis_Speed > Jump_Auto_Speed_Max_Mps)
     {
@@ -191,7 +281,7 @@ int8_t Jump_Automatic_Fun(float Chassis_Speed)
     }
 
     /* 起跳判据:估测距离 <= 速度*到最高点的时间。 */
-    if(Obj_Dis_Est > 0.0f && Obj_Dis_Est <= Chassis_Speed * Jump_to_High_Max_Time_)
+    if(Object_Distance_Estimate > 0.0f && Object_Distance_Estimate <= Chassis_Speed * Jump_to_High_Max_Time_)
     {
         return 1;
     }
@@ -208,7 +298,7 @@ void Robo_Task(void *argument)
 	PID_Init(&RoboWz_PID_Struct,0.15f, 0.0f, 0.0f, 0.0f, 0.0f, 5.0f);
 	
     /*===| 默认模块状态 |===*/
-    RoboControl_Struct.Chassis_State = Chassis_OFF;
+    Chassis_State = Chassis_OFF;
     RoboControl_Struct.Shoot_State = Shoot_State_Off;
     RoboControl_Struct.Gimbal_State = Gimbal_State_Normal;
     RoboControl_Struct.Chassis_Speed_Level = 1;
@@ -217,7 +307,7 @@ void Robo_Task(void *argument)
 	for(;;)
     {
 		RoboControl_Struct.Dt = DWT_GetDeltaT(&RoboControl_Struct.DWT_Count);
-        (void)Tof_Estimate(&Tof_Displacement_M, &Tof_Speed_M);
+        Tof_Estimate(&Tof_Displacement_M, &Tof_Speed_M);
         /*===| 如果遥控器连接 |===*/
         if(Remote_Control_Struct.If_Remote_Connect)
         {
@@ -259,9 +349,9 @@ void Robo_Task(void *argument)
             && Remote_Control_Struct.RC_Side < -0.7f)
             //&& Remote_Control_Struct.RC_Right_X > 0.8f && Remote_Control_Last_Struct.RC_Right_X > 0.8f)
             {
-                if(RoboControl_Struct.Chassis_State == Chassis_FOLLOW)
+                if(Chassis_State == Chassis_FOLLOW)
                 {
-                    RoboControl_Struct.Chassis_State = Chassis_Jump;
+                    Chassis_State = Chassis_Jump;
                     RoboControl_Struct.Chassis_Control_Flag.Chassis_Jump_FLag = 1;
                     Jump_Automatic = 0;
                 }
@@ -331,13 +421,13 @@ void Robo_Task(void *argument)
 void Get_Chassis_Wz(void)
 {
     /*===| 底盘关闭 |===*/
-    if(RoboControl_Struct.Chassis_State == Chassis_OFF)
+    if(Chassis_State == Chassis_OFF)
     {
         RoboControl_Struct.Robo_Target_Wz = 0;
     }
     /*===| 底盘跟随 WASD控制底盘转向朝向 |===*/
-    else if(RoboControl_Struct.Chassis_State == Chassis_FOLLOW
-    ||      RoboControl_Struct.Chassis_State == Chassis_UpStep)//上台阶准备态运控与跟随一致
+    else if(Chassis_State == Chassis_FOLLOW
+    ||      Chassis_State == Chassis_UpStep)//上台阶准备态运控与跟随一致
     {
         /* @note 目标朝向已由 Get_Robo_Chassis_Speed 折算进 Target_Direction_Err(折回±90°, 就近对准),
          *       这里只需要让 Wz 环把它拉到 0, 不再需要 Target_Direction_Flag 的 0/180 判断。
@@ -351,7 +441,7 @@ void Get_Chassis_Wz(void)
 //		RoboControl_Struct.Robo_Target_Wz = 0;
     }
     /*===| 底盘小陀螺 |===*/
-    else if(RoboControl_Struct.Chassis_State == Chassis_SPIN)
+    else if(Chassis_State == Chassis_SPIN)
     {
         /*===| 小陀螺变速旋转: Wz = 平移量 - 幅值*cos(2*目标方向夹角) |===*/
         /* @note 夹角取 Chassis_Dir_Err_Raw = 底盘朝向与"摇杆目标速度方向"的夹角(°), 乘2后:
@@ -416,7 +506,7 @@ void Get_Robo_Chassis_Speed(void)
     /*===| 1. 摇杆 -> 目标方向(相对云台: 前=0°, 摇杆向右为正角) |===*/
     if(V_Mag > Chassis_Speed_DeadZone)
     {
-        if(RoboControl_Struct.Chassis_State == Chassis_SPIN)
+        if(Chassis_State == Chassis_SPIN)
         Dir_Stick = atan2f(-1.0f * Vx, Vy) * Radain2Angle+Chassis_Dir_Compensation_changes_Now_time*(RoboControl_Struct.SPIN_Direction_Flag?1:-1);
         else
         Dir_Stick = atan2f(-1.0f * Vx, Vy) * Radain2Angle;
@@ -430,7 +520,7 @@ void Get_Robo_Chassis_Speed(void)
     }
 
     /*===| 2. 目标方向相位: 自转时限速平滑(约两个自转周期走完360°), 不自转直接跟随 |===*/
-    if(RoboControl_Struct.Chassis_State == Chassis_SPIN)
+    if(Chassis_State == Chassis_SPIN)
     {
         //限制Chassis_Dir_Slow变化速度和最小弧方向改变
         Angle_Err = Dir_Stick - Chassis_Dir_Slow;
@@ -462,15 +552,15 @@ void Get_Robo_Chassis_Speed(void)
     /*===| 5. 前进速度: 投影到本车前进轴(cos 为偶函数, 倒着走时自然为负) |===*/
     Speed_Cmd = V_Mag * arm_cos_f32(Chassis_Dir_Err_Raw * Angle2Radain);
 
-    if(RoboControl_Struct.Chassis_State == Chassis_SPIN
-    || RoboControl_Struct.Chassis_State == Chassis_Jump)
+    if(Chassis_State == Chassis_SPIN
+    || Chassis_State == Chassis_Jump)
     {
         /*自转/空中: 直接按投影给速度(空中保持原有动量, 不做"先转向"门限)*/
         RoboControl_Struct.Robo_Chassis_Speed = Speed_Cmd;
         Chassis_Speed_Release = 1;
     }
-    else if(RoboControl_Struct.Chassis_State == Chassis_FOLLOW
-         || RoboControl_Struct.Chassis_State == Chassis_UpStep)
+    else if(Chassis_State == Chassis_FOLLOW
+         || Chassis_State == Chassis_UpStep)
     {
         /*非自转: 朝向误差 >25° 先原地转向(速度锁0); ≤25° 后把目标速度直接给出去(不做斜坡)*/
         float Abs_Err = fabsf(RoboControl_Struct.Target_Direction_Err);
@@ -530,9 +620,9 @@ void RemoteControl_Float(void)
         if(RoboControl_Struct.Target_Direction_Flag) RoboControl_Struct.Robo_Target_Vy = -RoboControl_Struct.Robo_Target_Vy;
 
 	   /*===| 底盘静止状态下 以云台为正方向 左摇杆直接控制底盘全向移动 先转向再前进 与云台控制解耦 |===*/
-	   if((RoboControl_Struct.Chassis_State == Chassis_FOLLOW
-       || RoboControl_Struct.Chassis_State == Chassis_SPIN
-	   || RoboControl_Struct.Chassis_State == Chassis_UpStep)
+	   if((Chassis_State == Chassis_FOLLOW
+       || Chassis_State == Chassis_SPIN
+	   || Chassis_State == Chassis_UpStep)
        && Remote_Control_Struct.RC_Side<0.7f&&Remote_Control_Struct.RC_Side>-0.7f)//上台阶准备态运控与跟随一致
 	   {
 		   switch(RoboControl_Struct.Chassis_Speed_Level)
@@ -578,13 +668,13 @@ void RemoteControl_Bool(void)
             if(Remote_Control_Struct.RC_Left_X > 0.8f && Remote_Control_Last_Struct.RC_Left_X < 0.8f)
             {
 				// /*===| 底盘跟随模式 |===*/
-                // RoboControl_Struct.Chassis_State = Chassis_FOLLOW;
+                // Chassis_State = Chassis_FOLLOW;
             }
             /*===| 自定义功能-左摇杆向左 |===*/
             else if (Remote_Control_Struct.RC_Left_X < -0.8f && Remote_Control_Last_Struct.RC_Left_X > -0.8f)
             {
 				// /*===| 底盘静止模式 |===*/
-                // RoboControl_Struct.Chassis_State = Chassis_STATIC;
+                // Chassis_State = Chassis_STATIC;
             }
             /*===| 自定义功能-左摇杆向上 |===*/
             if      (Remote_Control_Struct.RC_Left_Y > 0.8f && Remote_Control_Last_Struct.RC_Left_Y < 0.8f)
@@ -619,14 +709,14 @@ void RemoteControl_Bool(void)
             {
                 /*===| 开超电 |===*/
                 RoboControl_Struct.SuperCap_State = 0;
-                Buzzer_Set_SoundEffect(Buzzer_SoundEffect_SuperCap_ON);
+                // Buzzer_Set_SoundEffect(Buzzer_SoundEffect_SuperCap_ON);
             }
             /*===| 自定义功能-右摇杆向下 |===*/
             else if (Remote_Control_Struct.RC_Right_Y < -0.8f && Remote_Control_Last_Struct.RC_Right_Y > -0.8f)
             {
                 /*===| 关超电 |===*/
                 RoboControl_Struct.SuperCap_State = 0;
-                Buzzer_Set_SoundEffect(Buzzer_SoundEffect_SuperCap_OFF);
+                // Buzzer_Set_SoundEffect(Buzzer_SoundEffect_SuperCap_OFF);
             }
 		}
 		 
@@ -664,11 +754,11 @@ void RemoteControl_Bool(void)
             if      (Remote_Control_Struct.RC_Right_X > 0.8f && Remote_Control_Last_Struct.RC_Right_X < 0.8f)
             {
 				// Chassis_Control_Struct.Jump_Flag = 1;//机器人跳跃功能
-                if(RoboControl_Struct.Chassis_State == Chassis_FOLLOW)
+                if(Chassis_State == Chassis_FOLLOW)
                 {
                     if(Jump_Automatic == 0)
                     {
-                        RoboControl_Struct.Chassis_State = Chassis_Jump;
+                        Chassis_State = Chassis_Jump;
                         RoboControl_Struct.Chassis_Control_Flag.Chassis_Jump_FLag = 1;
                     }
                 }
@@ -678,7 +768,7 @@ void RemoteControl_Bool(void)
             {
 				RoboControl_Struct.Chassis_Control_Flag.Up_Step_Flag = 1;//机器人上台阶磕碰检测标志位
                 Buzzer_Set_SoundEffect(Buzzer_SoundEffect_Chassis_UpStep);
-                // RoboControl_Struct.Chassis_State = Chassis_FOLLOW;
+                // Chassis_State = Chassis_FOLLOW;
                 // RoboControl_Struct.Chassis_Control_Flag.Chassis_Jump_FLag = 0;
             }
             /*===| 自定义功能-右摇杆向上 |===*/
@@ -696,17 +786,17 @@ void RemoteControl_Bool(void)
 		 /*===| 开启小陀螺 |===*/
         if(Remote_Control_Struct.S1 == SW_Up) 
 		{
-			if(RoboControl_Struct.Chassis_State != Chassis_SPIN)
+			if(Chassis_State != Chassis_SPIN)
 			{
 				// INS_Data_Self.Yaw_Round = 0;
 			}
-			RoboControl_Struct.Chassis_State = Chassis_SPIN;
+			Chassis_State = Chassis_SPIN;
 		}
 		else
 		{
-			if(RoboControl_Struct.Chassis_State == Chassis_SPIN)
+			if(Chassis_State == Chassis_SPIN)
 			{
-				RoboControl_Struct.Chassis_State = Chassis_FOLLOW;
+				Chassis_State = Chassis_FOLLOW;
 				RoboControl_Struct.SPIN_Direction_Flag = !RoboControl_Struct.SPIN_Direction_Flag;
 				// INS_Data_Self.Yaw_Round = 0;
 			}
@@ -760,7 +850,7 @@ void RemoteControl_Bool(void)
 // 	RoboControl_Struct.Robo_Target_Wz = RoboControl_Struct.Robo_Target_Wz;
 		
 // 	/*===| 底盘静止状态下 以云台为正方向 左摇杆直接控制底盘全向移动 先转向再前进 与云台控制解耦 |===*/
-//     if(RoboControl_Struct.Chassis_State == Chassis_STATIC || RoboControl_Struct.Chassis_State == Chassis_SPIN)
+//     if(Chassis_State == Chassis_STATIC || Chassis_State == Chassis_SPIN)
 //     {
 // 	    switch(RoboControl_Struct.Chassis_Speed_Level)
 // 		{
@@ -892,15 +982,15 @@ void RemoteControl_Bool(void)
 // 		/*===| 按住Shift开启小陀螺 松手即停 每次松手后自动改变下次小陀螺的方向 |===*/
 // 		if(Remote_Press_Shift) 
 // 		{
-// 			if(RoboControl_Struct.Chassis_State != Chassis_SPIN)
+// 			if(Chassis_State != Chassis_SPIN)
 //             {
-//                 RoboControl_Struct.Chassis_State = Chassis_SPIN;
+//                 Chassis_State = Chassis_SPIN;
 //             }  
 // 		}
 // 		else if(Remote_ReleaseSingle_Shift) 
 // 		{
 // 			RoboControl_Struct.SPIN_Direction_Flag = !RoboControl_Struct.SPIN_Direction_Flag;
-// 			RoboControl_Struct.Chassis_State = Chassis_STATIC;
+// 			Chassis_State = Chassis_STATIC;
 // 			if(fabsf(RoboControl_Struct.Yaw_Err)<90.0f)
 // 			{
 // 				Chassis_Control_Struct.Chassis_Forward_Change_Flag = 0;
@@ -939,8 +1029,8 @@ void RemoteControl_Bool(void)
 // 		/*===| 按Z切换底盘静止状态 |===*/
 // 		if(!Remote_Press_Ctrl && Remote_PressSingle_Z)
 // 		{
-// 			if(RoboControl_Struct.Chassis_State != Chassis_STATIC) RoboControl_Struct.Chassis_State = Chassis_STATIC;
-// 			else RoboControl_Struct.Chassis_State = Chassis_FOLLOW;
+// 			if(Chassis_State != Chassis_STATIC) Chassis_State = Chassis_STATIC;
+// 			else Chassis_State = Chassis_FOLLOW;
 // 		} 
 		
 // 		/*===| 按X失能 |===*/
@@ -956,6 +1046,10 @@ void RemoteControl_Bool(void)
 // 		} 
 // }
 		
+//出现意外状态时的重启
+//0:没事
+//1:出现意外（使能时被迫Stop）
+int8_t Error_Reset_Flag = 0;
 
 /**
  * @brief 关闭机器人
@@ -964,15 +1058,21 @@ void Robo_Stop(void)
 {
     RoboControl_Struct.Robo_Enable = 0;
 
+    // //意外立刻失能
+    // if(Remote_Control_Struct.S1 != SW_Down && Chassis_State  != Chassis_OFF)
+    // {
+    //     Error_Reset_Flag = 1;
+    //     Chassis_State  = Chassis_OFF;
+    // }
     //0:缓失能，1:直接失能
-	if(Remote_Control_Struct.S2 == SW_Down && RoboControl_Struct.Chassis_State  != Chassis_OFF)
+	if(Remote_Control_Struct.S2 == SW_Down && Chassis_State  != Chassis_OFF)
 	{
-	    RoboControl_Struct.Chassis_State  = Chassis_OFF_Slow;
-	    // RoboControl_Struct.Chassis_State  = Chassis_OFF;
+	    Chassis_State  = Chassis_OFF_Slow;
+	    // Chassis_State  = Chassis_OFF;
 	}
 	else
 	{
-	    RoboControl_Struct.Chassis_State  = Chassis_OFF;
+	    Chassis_State  = Chassis_OFF;
 	}
     RoboControl_Struct.Robo_Target_Vx = 0.0f;
     RoboControl_Struct.Robo_Target_Vy = 0.0f;
@@ -993,8 +1093,17 @@ void Robo_Restart(void)
     //电压太小不允许重启
     if(Joint_SuperCap_FeedBack_Data.SuperCap_V_x100<2300)
     {
-        return;
+        // return;
     }
+    // if(Error_Reset_Flag == 1)
+    // {
+    //     if((Remote_Control_Struct.RC_Side < -0.7f)&&(Remote_Control_Struct.RC_Left_X < -0.8f && Remote_Control_Last_Struct.RC_Left_X > -0.8f))
+    //     {
+    //         Error_Reset_Flag = 0;
+    //         Buzzer_Set_SoundEffect(Buzzer_SoundEffect_Chassis_Flag_Reset);
+    //     }
+    //     return; 
+    // }
 
 
 	RoboControl_Struct.Robo_Enable = 1;
@@ -1011,7 +1120,7 @@ void Robo_Restart(void)
 		// RoboControl_Struct.Chassis_Control_Flag.Chassis_RESET_Slow_FLag = 0;
 	}
 	/*===| 默认模块状态 |===*/
-	RoboControl_Struct.Chassis_State  = Chassis_Recover;
+	Chassis_State  = Chassis_Recover;
     RoboControl_Struct.SuperCap_State = 0;
 	
 	RoboControl_Struct.Leg_Length = Leg_Length_Min;

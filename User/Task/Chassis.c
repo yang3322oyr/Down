@@ -35,6 +35,8 @@
 #include "WheelLeg_Output.h"
 #include "WheelLeg_Chassis.h"
 
+volatile Chassis_State_EnumTypedef Chassis_State;//底盘运动状态
+
 Chassis_Control_StructTypedef Chassis_Control_Struct = 
 {
     .Leg_Left.Leg_LR  = Leg_L,
@@ -53,7 +55,7 @@ void Chassis_Task(void const * argument)
 // &Motor.Joint3,
 // &Motor.Joint4);
     /*===| 默认模块赋值 |===*/
-    Chassis_Control_Struct.Chassis_Control.Chassis_State = Chassis_OFF;
+    Chassis_State = Chassis_OFF;
     Chassis_Control_Struct.Chassis_Control.Jump_Level = 1;
     Chassis_Control_Struct.Chassis_Control.Leg_Length_Feebback = Leg_Length_Max;
     DWT_GetDeltaT(&Chassis_Control_Struct.Chassis_Count);
@@ -73,7 +75,7 @@ void Chassis_Task(void const * argument)
         /*===| 获得外部数据 |===*/
         Get_Control_Data(&Chassis_Control_Struct);
         
-        // VOFA_JustFloat_AddValue(0,Chassis_Control_Struct.Chassis_Control.Chassis_State);
+        // VOFA_JustFloat_AddValue(0,Chassis_State);
         // VOFA_JustFloat_AddValue(1,INS_Chassis_Data.Roll);
         // VOFA_JustFloat_AddValue(2,INS_Chassis_Data.Pitch);
         // VOFA_JustFloat_AddValue(3,INS_Chassis_Data.Yaw);
@@ -134,20 +136,20 @@ void Get_Control_Data(Chassis_Control_StructTypedef *Chassis_Control_Struct)
     INS_Chassis_Data_Update();
 
 /*===| RoboControl_Struct数据赋值 |===*/
-    //地盘状态赋值
-    static Chassis_State_EnumTypedef Chassis_State_Last;
-    if(Chassis_Control_Struct->Chassis_Control.Chassis_State != Chassis_State_Last)
-    {
-        RoboControl_Struct.Chassis_State = Chassis_Control_Struct->Chassis_Control.Chassis_State;
-        Chassis_State_Last = Chassis_Control_Struct->Chassis_Control.Chassis_State;
-    }
-    else if(RoboControl_Struct.Chassis_State != Chassis_State_Last)
-    {
-        Chassis_Control_Struct->Chassis_Control.Chassis_State = RoboControl_Struct.Chassis_State;
-        Chassis_State_Last = Chassis_Control_Struct->Chassis_Control.Chassis_State;
-    }
+    // //地盘状态赋值
+    // static Chassis_State_EnumTypedef Chassis_State_Last;
+    // if(Chassis_State != Chassis_State_Last)
+    // {
+    //     RoboControl_Struct.Chassis_State = Chassis_State;
+    //     Chassis_State_Last = Chassis_State;
+    // }
+    // else if(RoboControl_Struct.Chassis_State != Chassis_State_Last)
+    // {
+    //     Chassis_State = RoboControl_Struct.Chassis_State;
+    //     Chassis_State_Last = Chassis_State;
+    // }
     //标志位状态赋值
-    if(RoboControl_Struct.Chassis_Control_Flag.Chassis_Flag_Reset == 1)
+    if(RoboControl_Struct.Chassis_Control_Flag.Chassis_Flag_Reset == 1||Chassis_State  == Chassis_OFF)
     {
         RoboControl_Struct.Chassis_Control_Flag.Chassis_Flag_Reset = 0;
         Chassis_Control_Struct->WheelLeg_Control_Flag.Chassis_Flag_Reset = 0;
@@ -180,8 +182,8 @@ void Get_Control_Data(Chassis_Control_StructTypedef *Chassis_Control_Struct)
 
     //腿部腿长数据
     static float Leg_Length_Target_Last;
-    if(Chassis_Control_Struct->Chassis_Control.Chassis_State == Chassis_FOLLOW
-    || Chassis_Control_Struct->Chassis_Control.Chassis_State == Chassis_SPIN)
+    if(Chassis_State == Chassis_FOLLOW
+    || Chassis_State == Chassis_SPIN)
     {
         if(Leg_Length_Target_Last != RoboControl_Struct.Leg_Length)
         {
@@ -194,7 +196,7 @@ void Get_Control_Data(Chassis_Control_StructTypedef *Chassis_Control_Struct)
             Leg_Length_Target_Last = RoboControl_Struct.Leg_Length;
         }
     }
-    else if(Chassis_Control_Struct->Chassis_Control.Chassis_State == Chassis_OFF)
+    else if(Chassis_State == Chassis_OFF)
     {
         Chassis_Control_Struct->Chassis_Control.Leg_Length_Target = Chassis_Control_Struct->Chassis_Control.Leg_Length_Feebback;
         RoboControl_Struct.Leg_Length = Chassis_Control_Struct->Chassis_Control.Leg_Length_Feebback;

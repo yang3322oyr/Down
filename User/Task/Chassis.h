@@ -89,12 +89,13 @@ typedef struct
 
 } WheelLeg_Control_Flag_StructTypeDef;
 
+extern volatile Chassis_State_EnumTypedef Chassis_State;//底盘运动状态
 
 /*===| 底盘数据和一些底盘控制数据结构体定义 |===*/
 typedef struct
 {
-	/*===| 底盘运动状态 |===*/
-    Chassis_State_EnumTypedef Chassis_State;
+	// /*===| 底盘运动状态 |===*/
+    // volatile Chassis_State_EnumTypedef Chassis_State;
 
 	/*===| 外部数据 |===*/
 	//INS

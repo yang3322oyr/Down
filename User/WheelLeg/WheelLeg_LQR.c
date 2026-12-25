@@ -225,7 +225,7 @@ static void WheelLeg_LQR_Calculated_Target(Chassis_Control_StructTypedef *Chassi
     uint8_t is_moving, was_moving;
     float yaw_error, yaw_max_step;
     float dt = Chassis_Control->Chassis_Dt;
-    Chassis_State_EnumTypedef state = Chassis_Control->Chassis_Control.Chassis_State;
+    Chassis_State_EnumTypedef state = Chassis_State;
 
     if(WheelLeg_LQR_Struct.Target_Valid == 0)
     {
@@ -330,7 +330,7 @@ void WheelLeg_LQR_Init(void)
 void WheelLeg_LQR_Output(Chassis_Control_StructTypedef *Chassis_Control)
 {
     uint8_t Off_ground_Flag;
-    Chassis_State_EnumTypedef state = Chassis_Control->Chassis_Control.Chassis_State;
+    Chassis_State_EnumTypedef state = Chassis_State;
     // 每周期清理LQR接收字段，不清除跳跃轴向力[0]。
     Chassis_Control->Leg_Left.LQR_Wheel_Torque_Target = 0.0f;
     Chassis_Control->Leg_Right.LQR_Wheel_Torque_Target = 0.0f;
@@ -541,10 +541,10 @@ static void WheelLeg_LQR_Calculated_Displacement(Chassis_Control_StructTypedef *
 		
 /*===|根据底盘状态更新底盘Init位移|===*/
     //非使能状态下更新
-    if(Chassis_Control_Struct->Chassis_Control.Chassis_State != Chassis_FOLLOW
-    && Chassis_Control_Struct->Chassis_Control.Chassis_State != Chassis_SPIN
-    && Chassis_Control_Struct->Chassis_Control.Chassis_State != Chassis_Jump
-    && Chassis_Control_Struct->Chassis_Control.Chassis_State != Chassis_UpStep)
+    if(Chassis_State != Chassis_FOLLOW
+    && Chassis_State != Chassis_SPIN
+    && Chassis_State != Chassis_Jump
+    && Chassis_State != Chassis_UpStep)
     {
         //轮位移
         Wheel_Left.Displacement_Init  = Wheel_Left.Displacement_Now;
@@ -665,7 +665,7 @@ static void WheelLeg_LQR_calculation(Chassis_Leg_StructTypedef *Leg_Date, const 
 	
     float Torque_wheel_left = -( LQR_K_LR[0] * theta + LQR_K_LR[1] * theta_d + LQR_K_LR[2] * xb + LQR_K_LR[3] * xb_d + LQR_K_LR[4] * phi + LQR_K_LR[5] * phi_d );
     
-	if(Chassis_Control->Chassis_Control.Chassis_State == Chassis_Jump)
+	if(Chassis_State == Chassis_Jump)
 	{
 		if(Chassis_Control->WheelLeg_Control_Flag.Chassis_Jump_FLag == 0)
 		{
@@ -686,7 +686,7 @@ static void WheelLeg_LQR_calculation(Chassis_Leg_StructTypedef *Leg_Date, const 
 		}
 		
 	}
-	// else if(Chassis_Control->Chassis_Control.Chassis_State == Chassis_Off_ground)
+	// else if(Chassis_State == Chassis_Off_ground)
 	
 	else//正常使能
 	{
@@ -726,10 +726,10 @@ void WheelLeg_LQR_Output(Chassis_Control_StructTypedef *Chassis_Control)
 	WheelLeg_LQR_Calculated_Displacement(Chassis_Control);
 
 	//Chassis_UpStep也照常解算LQR:准备态(Up_Step_Flag = 1)与Chassis_FOLLOW运控完全一致
-	if(Chassis_Control->Chassis_Control.Chassis_State == Chassis_FOLLOW
-	|| Chassis_Control->Chassis_Control.Chassis_State == Chassis_SPIN
-	|| Chassis_Control->Chassis_Control.Chassis_State == Chassis_Jump
-	|| Chassis_Control->Chassis_Control.Chassis_State == Chassis_UpStep)
+	if(Chassis_State == Chassis_FOLLOW
+	|| Chassis_State == Chassis_SPIN
+	|| Chassis_State == Chassis_Jump
+	|| Chassis_State == Chassis_UpStep)
 	{
 		WheelLeg_LQR_add_six_state(Chassis_Control);
 

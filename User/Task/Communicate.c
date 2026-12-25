@@ -172,10 +172,10 @@ void Chassis_Send_Referee_Unpack(void)
 
 void Chassis_Send_Func_Data(void)
 {
-	if(Chassis_Control_Struct.Chassis_Control.Chassis_State == Chassis_OFF
-	|| Chassis_Control_Struct.Chassis_Control.Chassis_State == Chassis_Recover
-	|| Chassis_Control_Struct.Chassis_Control.Chassis_State == Chassis_RESET
-	|| Chassis_Control_Struct.Chassis_Control.Chassis_State == Chassis_RESET_Slow)
+	if(Chassis_State == Chassis_OFF
+	|| Chassis_State == Chassis_Recover
+	|| Chassis_State == Chassis_RESET
+	|| Chassis_State == Chassis_RESET_Slow)
 	{
 		Double_Board_Down_to_UP.Recover_from_ground_Flag = 1;
 	}

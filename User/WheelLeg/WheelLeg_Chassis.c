@@ -8,12 +8,12 @@
 #define Chassis_Recover_Angle_Speed 			125.0f		//翻倒回正摆角速度(°/s)
 #define Chassis_RESET_Slow_Frist_Angle_Speed 	200.0f		//缓倒地自起只动摆角时速度(°/s)
 //保持比例200:1左右(收腿的前中段恰好不碰地，后段碰地)
-//激进参数，请确保电池电量在一格及以上或有缓冲电容
-#define Chassis_RESET_Slow_Second_Angle_Speed 	150.0f		//缓倒地自起收腿时摆角速度(°/s)
-#define Chassis_RESET_Slow_Second_Link_Speed 	0.9f		//缓倒地自起收腿时腿长速度(m/s)
-// //保守参数
-// #define Chassis_RESET_Slow_Second_Angle_Speed 	60.0f		//缓倒地自起收腿时摆角速度(°/s)
-// #define Chassis_RESET_Slow_Second_Link_Speed 	0.3f		//缓倒地自起收腿时腿长速度(m/s) 
+//激进参数，请确保满寿命电池电量在一格及以上或有缓冲电容
+// #define Chassis_RESET_Slow_Second_Angle_Speed 	150.0f		//缓倒地自起收腿时摆角速度(°/s)
+// #define Chassis_RESET_Slow_Second_Link_Speed 	0.9f		//缓倒地自起收腿时腿长速度(m/s)
+//保守参数
+#define Chassis_RESET_Slow_Second_Angle_Speed 	60.0f		//缓倒地自起收腿时摆角速度(°/s)
+#define Chassis_RESET_Slow_Second_Link_Speed 	0.3f		//缓倒地自起收腿时腿长速度(m/s) 
 //最终角度和LQR稳定后的腿摆角相同
 #define Chassis_RESET_Slow_Second_L_Total_End 	0.0f		//缓倒地自起收腿时目标总摆角(°)
 #define Chassis_RESET_Slow_Second_R_Total_End 	0.0f		//缓倒地自起收腿时目标总摆角(°)
@@ -30,7 +30,7 @@
 //蓄力到位腿长阈值(m)
 const float Chassis_Jump_Ready_Link_Arrive = 0.16f;
 //跳跃等级对应蹬伸腿长(m)
-const float  Chassis_Jump_Push_Leg_Length_1 = 0.22f;
+const float  Chassis_Jump_Push_Leg_Length_1 = 0.20f;
 const float  Chassis_Jump_Push_Leg_Length_2 = 0.27f;
 const float  Chassis_Jump_Push_Leg_Length_3 = 0.35f;
 //收腿到位腿长阈值(m)
@@ -103,7 +103,7 @@ WheelLeg_Chassis_Off_ground_StructTypeDef WheelLeg_Chassis_Off_ground_Struct;
  * @note 最终Chassis_State等于Chassis_FOLLOW时完成翻倒自起
  * 
  *  @param Chassis_Control->Chassis_Dt            控制周期(s)
- *  @param Chassis_Control->Chassis_Control.Chassis_State [out]当前底盘状态
+ *  @param Chassis_State [out]当前底盘状态
  *  @param Chassis_Control->Chassis_Control.Pitch     当前底盘Pitch(极性见使用注意)
  *  @param Chassis_Control->Leg_Left.Total_Angle_Feedback 左腿总角度反馈(°)
  *  @param Chassis_Control->Leg_Right.Total_Angle_Feedback 右腿总角度反馈(°)
@@ -122,7 +122,7 @@ int8_t Chassis_Smooth_Restand_Fun(Chassis_Control_StructTypedef *Chassis_Control
     const float R_Length_Err = Chassis_Control->Chassis_Control.Leg_Length_Target-Chassis_Control->Leg_Right.Length_Feedback;
 
 	//储存Chassis_State值，用于比较底盘状态与赋值
-	Chassis_State_EnumTypedef Chassis_Return = Chassis_Control->Chassis_Control.Chassis_State;
+	Chassis_State_EnumTypedef Chassis_Return = Chassis_State;
 	Chassis_State_EnumTypedef Chassis_RESET_Slow_FLag_Return = Chassis_Control->WheelLeg_Control_Flag.Chassis_RESET_Slow_FLag;
 
 	//用于翻倒回正，左腿摆向，逆时针:1，顺时针:-1
@@ -353,12 +353,12 @@ int8_t Chassis_Smooth_Restand_Fun(Chassis_Control_StructTypedef *Chassis_Control
 
 	//检测底盘状态改变时间计数器，单位:s
 	static float Chassis_State_Change_Tim = 0.0f;
-	if(Chassis_Control->Chassis_Control.Chassis_State != Chassis_Return||Chassis_Control->WheelLeg_Control_Flag.Chassis_RESET_Slow_FLag != Chassis_RESET_Slow_FLag_Return)
+	if(Chassis_State != Chassis_Return||Chassis_Control->WheelLeg_Control_Flag.Chassis_RESET_Slow_FLag != Chassis_RESET_Slow_FLag_Return)
 	{
 		Chassis_State_Change_Tim += Chassis_Control->Chassis_Dt;
 		if(Chassis_State_Change_Tim>0.05f)
 		{
-			Chassis_Control->Chassis_Control.Chassis_State = Chassis_Return;
+			Chassis_State = Chassis_Return;
 			Chassis_Control->WheelLeg_Control_Flag.Chassis_RESET_Slow_FLag = Chassis_RESET_Slow_FLag_Return;
 			Chassis_State_Change_Tim = 0.0f;
 		}
@@ -409,8 +409,8 @@ int8_t Chassis_Off_Ground_Fun(Chassis_Control_StructTypedef *Chassis_Control_Str
     static uint8_t Off_ground_Flag_Last = 0;
     /*===| 上台阶过程中不检测离地:磕台阶时双腿会大幅后摆,避免误判为离地(同时清掉旧标志位) |===*/
     /*===| 非平衡状态不检测:清除标志位 |===*/
-    if(Chassis_Control_Struct->Chassis_Control.Chassis_State != Chassis_FOLLOW
-    && Chassis_Control_Struct->Chassis_Control.Chassis_State != Chassis_SPIN
+    if(Chassis_State != Chassis_FOLLOW
+    && Chassis_State != Chassis_SPIN
     && Chassis_Control_Struct->WheelLeg_Control_Flag.Up_Step_Flag != 0
     && Chassis_Control_Struct->WheelLeg_Control_Flag.Chassis_Jump_FLag != 0)
     {
@@ -503,7 +503,7 @@ int8_t Chassis_Off_Ground_Fun(Chassis_Control_StructTypedef *Chassis_Control_Str
  * @note 最终Chassis_State等于Chassis_FOLLOW时完成跳跃
  * 
  * @param Chassis_Control_Struct->Chassis_Dt                              控制周期(s)
- * @param Chassis_Control_Struct->Chassis_Control.Chassis_State           [out]当前底盘状态
+ * @param Chassis_State           [out]当前底盘状态
  * @param Chassis_Control_Struct->WheelLeg_Control_Flag.Chassis_Jump_FLag [out]跳跃进行中状态标志位
  * @param Chassis_Control_Struct->Chassis_Control.Jump_Level              跳跃等级1~3
  * @param Chassis_Control_Struct->Leg_Left.Length_Feedback                左腿腿长反馈(m)
@@ -534,7 +534,7 @@ int8_t Chassis_Jump_Fun(Chassis_Control_StructTypedef *Chassis_Control_Struct)
     float Jump_Leg_length;
 
 /*===| 非跳跃状态 |===*/
-    if(Chassis_Control_Struct->Chassis_Control.Chassis_State != Chassis_Jump)
+    if(Chassis_State != Chassis_Jump)
     {
 		//不允许存在标志位非0
         Chassis_Control_Struct->WheelLeg_Control_Flag.Chassis_Jump_FLag = 0;
@@ -547,13 +547,13 @@ int8_t Chassis_Jump_Fun(Chassis_Control_StructTypedef *Chassis_Control_Struct)
             Chassis_Control_Struct->Leg_Left.LQR_Link_Torque_Target[0]  = 0.0f;
             Chassis_Control_Struct->Leg_Right.LQR_Link_Torque_Target[0] = 0.0f;
         }
-        Last_State = Chassis_Control_Struct->Chassis_Control.Chassis_State;
+        Last_State = Chassis_State;
         return 0;
     }
 
 /*===| 跳跃状态 |===*/
     /*===| 进入跳跃准备状态 |===*/
-    if(Last_State != Chassis_Jump&&Chassis_Control_Struct->Chassis_Control.Chassis_State == Chassis_Jump)
+    if(Last_State != Chassis_Jump&&Chassis_State == Chassis_Jump)
     {
         Last_State = Chassis_Jump;
         Chassis_Control_Struct->WheelLeg_Control_Flag.Chassis_Jump_FLag = 1;
@@ -582,7 +582,7 @@ int8_t Chassis_Jump_Fun(Chassis_Control_StructTypedef *Chassis_Control_Struct)
     }
 
     /*===| 子状态1:降腿蓄力 |===*/
-    if(Chassis_Control_Struct->WheelLeg_Control_Flag.Chassis_Jump_FLag == 1&&Chassis_Control_Struct->Chassis_Control.Chassis_State == Chassis_Jump)
+    if(Chassis_Control_Struct->WheelLeg_Control_Flag.Chassis_Jump_FLag == 1&&Chassis_State == Chassis_Jump)
     {
         // Chassis_Control_Struct->Leg_Left.Total_Angle_Target = Chassis_Control_Struct->Leg_Left.Total_Angle_Feedback + Caculate_Included_Angle(Chassis_Control_Struct->Leg_Left.Total_Angle_Feedback, 90.0f);
         // Chassis_Control_Struct->Leg_Right.Total_Angle_Target = Chassis_Control_Struct->Leg_Right.Total_Angle_Feedback + Caculate_Included_Angle(Chassis_Control_Struct->Leg_Right.Total_Angle_Feedback, -90.0f);
@@ -610,7 +610,7 @@ int8_t Chassis_Jump_Fun(Chassis_Control_StructTypedef *Chassis_Control_Struct)
         }
     }
     /*===| 子状态2:全力蹬腿 |===*/
-    else if(Chassis_Control_Struct->WheelLeg_Control_Flag.Chassis_Jump_FLag == 2&&Chassis_Control_Struct->Chassis_Control.Chassis_State == Chassis_Jump)
+    else if(Chassis_Control_Struct->WheelLeg_Control_Flag.Chassis_Jump_FLag == 2&&Chassis_State == Chassis_Jump)
     {
         // Chassis_Control_Struct->Leg_Left.Total_Angle_Target = Chassis_Control_Struct->Leg_Left.Total_Angle_Feedback + Caculate_Included_Angle(Chassis_Control_Struct->Leg_Left.Total_Angle_Feedback, 90.0f);
         // Chassis_Control_Struct->Leg_Right.Total_Angle_Target = Chassis_Control_Struct->Leg_Right.Total_Angle_Feedback + Caculate_Included_Angle(Chassis_Control_Struct->Leg_Right.Total_Angle_Feedback, -90.0f);
@@ -639,7 +639,7 @@ int8_t Chassis_Jump_Fun(Chassis_Control_StructTypedef *Chassis_Control_Struct)
         }
     }
     /*===| 子状态3:空中调整快速收腿 |===*/
-    else if(Chassis_Control_Struct->WheelLeg_Control_Flag.Chassis_Jump_FLag == 3&&Chassis_Control_Struct->Chassis_Control.Chassis_State == Chassis_Jump)
+    else if(Chassis_Control_Struct->WheelLeg_Control_Flag.Chassis_Jump_FLag == 3&&Chassis_State == Chassis_Jump)
     {
         float Chassis_Jump_Fold_Tick_;
         switch(Chassis_Control_Struct->Chassis_Control.Jump_Level)
@@ -694,7 +694,7 @@ int8_t Chassis_Jump_Fun(Chassis_Control_StructTypedef *Chassis_Control_Struct)
     }
     /*===| 子状态4:落地缓冲 |===*/
     //与离地检测一致，但有离地检查冷却
-    else if(Chassis_Control_Struct->WheelLeg_Control_Flag.Chassis_Jump_FLag == 4&&Chassis_Control_Struct->Chassis_Control.Chassis_State == Chassis_Jump)
+    else if(Chassis_Control_Struct->WheelLeg_Control_Flag.Chassis_Jump_FLag == 4&&Chassis_State == Chassis_Jump)
     {
         Jump_state_change_Tim = 0.0f;
         K_slope = 0.0f;
@@ -708,7 +708,7 @@ int8_t Chassis_Jump_Fun(Chassis_Control_StructTypedef *Chassis_Control_Struct)
         // RoboControl_Struct.Leg_Length = Chassis_Jump_End_Leg_length;
 
         //底盘跟随并清除跳跃进行中标志位
-        Chassis_Control_Struct->Chassis_Control.Chassis_State = Chassis_FOLLOW;
+        Chassis_State = Chassis_FOLLOW;
         Chassis_Control_Struct->WheelLeg_Control_Flag.Chassis_Jump_FLag = 0;
         Chassis_Control_Struct->WheelLeg_Control_Flag.Off_ground_Flag = 1;
         WheelLeg_Chassis_Off_ground_Struct.Cooldown_Time = 1.0f;
@@ -751,7 +751,7 @@ int8_t Chassis_Jump_Fun(Chassis_Control_StructTypedef *Chassis_Control_Struct)
  * @note 超时保护:动作持续超过 Chassis_Up_Step_Timeout_Tick 仍未到位时直接收尾,避免卡死在台阶上
  * @note 冷却:动作结束后 Chassis_Up_Step_Cool_Down_Tick 内不再重新触发检测
  * 
- * @param Chassis_Control_Struct->Chassis_Control.Chassis_State          当前底盘状态
+ * @param Chassis_State          当前底盘状态
  * @param Chassis_Control_Struct->Chassis_Control.Pitch                  Pitch(°),用于算腿相对世界竖直的摆角
  * @param Chassis_Control_Struct->Leg_Left/Right.Angle_Feedback          腿摆角反馈(°)
  * @param Chassis_Control_Struct->Leg_Left/Right.Total_Angle_Speed       腿摆角速度反馈(°/s)
@@ -759,7 +759,7 @@ int8_t Chassis_Jump_Fun(Chassis_Control_StructTypedef *Chassis_Control_Struct)
  * @param Chassis_Control_Struct->Chassis_Control.Leg_Length_Target     [out]目标腿长(m)
  * @param Chassis_Control_Struct->Leg_Left/Right.Total_Angle_Target      [out]目标总摆角(°),供摆角PID
  * @param Chassis_Control_Struct->Leg_Left/Right.LQR_Wheel_Torque_Target  [out]轮电机目标力矩
- * @param Chassis_Control_Struct->Chassis_Control.Chassis_State         [out]上台阶时切到Chassis_UpStep
+ * @param Chassis_State         [out]上台阶时切到Chassis_UpStep
  * @param Chassis_Control_Struct->WheelLeg_Control_Flag.Up_Step_Flag    [out]上台阶标志位(0/1/2)
  * 
  * @return 1:正在上台阶(Chassis_UpStep); 0:未触发(Chassis_FOLLOW)
@@ -767,7 +767,7 @@ int8_t Chassis_Jump_Fun(Chassis_Control_StructTypedef *Chassis_Control_Struct)
  *=========================================================================================*/
 int8_t Chassis_Up_Step_Fun(Chassis_Control_StructTypedef *Chassis_Control_Struct)
 {
-    // VOFA_JustFloat_AddValue(0,Chassis_Control_Struct->Chassis_Control.Chassis_State);
+    // VOFA_JustFloat_AddValue(0,Chassis_State);
     // VOFA_JustFloat_AddValue(1,Chassis_Control_Struct->WheelLeg_Control_Flag.Up_Step_Flag);
     // VOFA_JustFloat_AddValue(2,Chassis_Control_Struct->Leg_Left.Total_Angle_Feedback);
     // VOFA_JustFloat_AddValue(3,Chassis_Control_Struct->Leg_Left.Total_Angle_Speed);
@@ -799,7 +799,7 @@ int8_t Chassis_Up_Step_Fun(Chassis_Control_StructTypedef *Chassis_Control_Struct
     static uint8_t Up_Step_Angle_End_Init = 0;
 
     /*===| 只在Chassis_FOLLOW(检测)与Chassis_UpStep(准备/执行)下工作,其它状态立即中断 |===*/
-    if(Chassis_Control_Struct->Chassis_Control.Chassis_State != Chassis_FOLLOW && Chassis_Control_Struct->Chassis_Control.Chassis_State != Chassis_UpStep)
+    if(Chassis_State != Chassis_FOLLOW && Chassis_State != Chassis_UpStep)
     {
         Chassis_Control_Struct->WheelLeg_Control_Flag.Up_Step_Flag = 0;
         // Up_Step_Ready_Tick_Count  = 0;
@@ -829,10 +829,10 @@ int8_t Chassis_Up_Step_Fun(Chassis_Control_StructTypedef *Chassis_Control_Struct
     }
 
     /*===| Up_Step_Flag被外部置位时(底盘使能Chassis_FOLLOW或Chassis_UpStep时可修改),同步进入Chassis_UpStep执行 |===*/
-    if(Chassis_Control_Struct->Chassis_Control.Chassis_State == Chassis_FOLLOW
+    if(Chassis_State == Chassis_FOLLOW
     && Chassis_Control_Struct->WheelLeg_Control_Flag.Up_Step_Flag != 0)
     {
-        Chassis_Control_Struct->Chassis_Control.Chassis_State = Chassis_UpStep;
+        Chassis_State = Chassis_UpStep;
         // Up_Step_Ready_Tick_Count  = 0;
         // Up_Step_Ready_Run_Count   = 0;
         Up_Step_Arrive_Tim = 0.0f;
@@ -840,10 +840,10 @@ int8_t Chassis_Up_Step_Fun(Chassis_Control_StructTypedef *Chassis_Control_Struct
         Up_Step_Angle_End_Init = 0;
     }
     /*===| 状态已在Chassis_UpStep但标志位为0时切回Chassis_FOLLOW |===*/
-    else if(Chassis_Control_Struct->Chassis_Control.Chassis_State == Chassis_UpStep
+    else if(Chassis_State == Chassis_UpStep
         &&  Chassis_Control_Struct->WheelLeg_Control_Flag.Up_Step_Flag == 0)
     {
-        Chassis_Control_Struct->Chassis_Control.Chassis_State = Chassis_FOLLOW;
+        Chassis_State = Chassis_FOLLOW;
         // Up_Step_Ready_Tick_Count  = 0;
         // Up_Step_Ready_Run_Count   = 0;
         Up_Step_Arrive_Tim = 0.0f;
@@ -852,7 +852,7 @@ int8_t Chassis_Up_Step_Fun(Chassis_Control_StructTypedef *Chassis_Control_Struct
     }
 
     // /*===| 磕碰检测:双腿同时后摆且后摆角速度同时超阈值 |===*/
-    // if(Chassis_Control_Struct->Chassis_Control.Chassis_State == Chassis_FOLLOW
+    // if(Chassis_State == Chassis_FOLLOW
     // && Chassis_Control_Struct->WheelLeg_Control_Flag.Up_Step_Flag   == 0
     // && Up_Step_Cool_Down_Tim <= 0.0f)
     // {
@@ -866,7 +866,7 @@ int8_t Chassis_Up_Step_Fun(Chassis_Control_StructTypedef *Chassis_Control_Struct
     //     {
     //         //进入准备态:底盘切到Chassis_UpStep,本周期输出仍走与Chassis_FOLLOW一致的运控(无跳变)
     //         Chassis_Control_Struct->WheelLeg_Control_Flag.Up_Step_Flag = 1;
-    //         Chassis_Control_Struct->Chassis_Control.Chassis_State = Chassis_UpStep;
+    //         Chassis_State = Chassis_UpStep;
     //         Up_Step_Ready_Tick_Count  = 0;
     //         Up_Step_Ready_Run_Count   = 0;
     //         Up_Step_Arrive_Tim = 0.0f;
@@ -902,7 +902,7 @@ int8_t Chassis_Up_Step_Fun(Chassis_Control_StructTypedef *Chassis_Control_Struct
     //     {
     //         //准备态超时:只是一次磕碰,腿已恢复,退回Chassis_FOLLOW
     //         Chassis_Control_Struct->WheelLeg_Control_Flag.Up_Step_Flag = 0;
-    //         Chassis_Control_Struct->Chassis_Control.Chassis_State = Chassis_FOLLOW;
+    //         Chassis_State = Chassis_FOLLOW;
     //         Up_Step_Ready_Tick_Count  = 0;
     //         Up_Step_Ready_Run_Count   = 0;
     //         Up_Step_Cool_Down_Tim   = Chassis_Up_Step_Cool_Down_Tick;
@@ -910,7 +910,7 @@ int8_t Chassis_Up_Step_Fun(Chassis_Control_StructTypedef *Chassis_Control_Struct
     // }
     /*===| 磕碰检测:双腿同时后摆且后摆角速度同时超阈值 |===*/
     if(Chassis_Control_Struct->WheelLeg_Control_Flag.Up_Step_Flag == 1
-    && Chassis_Control_Struct->Chassis_Control.Chassis_State == Chassis_UpStep
+    && Chassis_State == Chassis_UpStep
     && Chassis_Control_Struct->Leg_Left.Angle_Feedback     > Chassis_Up_Step_Angle_Gate
     && (-Chassis_Control_Struct->Leg_Right.Angle_Feedback) > Chassis_Up_Step_Angle_Gate
     && Chassis_Control_Struct->Leg_Left.Total_Angle_Speed  > Chassis_Up_Step_Angle_Speed_Gate
@@ -976,7 +976,7 @@ int8_t Chassis_Up_Step_Fun(Chassis_Control_StructTypedef *Chassis_Control_Struct
         {
             Chassis_Control_Struct->Chassis_Control.Leg_Length_Target = Chassis_Up_Step_End_Leg_Length;
             Chassis_Control_Struct->WheelLeg_Control_Flag.Up_Step_Flag  = 0;
-            Chassis_Control_Struct->Chassis_Control.Chassis_State = Chassis_FOLLOW;
+            Chassis_State = Chassis_FOLLOW;
             // Up_Step_Ready_Tick_Count  = 0;
             // Up_Step_Ready_Run_Count   = 0;
             Up_Step_Arrive_Tim = 0.0f;
@@ -986,7 +986,7 @@ int8_t Chassis_Up_Step_Fun(Chassis_Control_StructTypedef *Chassis_Control_Struct
     }
 
     /*===| 回写上台阶标志位与底盘状态 |===*/
-    Chassis_Control_Struct->Chassis_Control.Chassis_State = Chassis_Control_Struct->Chassis_Control.Chassis_State;
+    Chassis_State = Chassis_State;
 
     return (Chassis_Control_Struct->WheelLeg_Control_Flag.Up_Step_Flag != 0) ? 1 : 0;
 }
@@ -1007,7 +1007,7 @@ int8_t Chassis_Up_Step_Fun(Chassis_Control_StructTypedef *Chassis_Control_Struct
  * @note 最终Chassis_State等于Chassis_OFF时完成缓失能
  * 
  * @param Chassis_Control_Struct->Chassis_Dt                        控制周期(s)
- * @param Chassis_Control_Struct->Chassis_Control.Chassis_State     [out]当前底盘状态
+ * @param Chassis_State     [out]当前底盘状态
  * @param Chassis_Control_Struct->Chassis_Control.Leg_Length_Feebback 腿长反馈(m)
  * @param Chassis_Control_Struct->Chassis_Control.Leg_Length_Target [out]目标腿长(m)
  * @param Chassis_Control_Struct->Leg_Left.Total_Angle_Feedback     左腿总角度反馈(°)
@@ -1027,9 +1027,9 @@ int8_t Chassis_OFF_Slow_Fun(Chassis_Control_StructTypedef *Chassis_Control_Struc
     static Chassis_State_EnumTypedef Last_State = Chassis_OFF;
 
     /*===| 只有缓失能状态才会有输出 |===*/
-    if(Chassis_Control_Struct->Chassis_Control.Chassis_State != Chassis_OFF_Slow)
+    if(Chassis_State != Chassis_OFF_Slow)
     {
-        Last_State = Chassis_Control_Struct->Chassis_Control.Chassis_State;
+        Last_State = Chassis_State;
         return 0;
     }
 
@@ -1063,7 +1063,7 @@ int8_t Chassis_OFF_Slow_Fun(Chassis_Control_StructTypedef *Chassis_Control_Struc
     if(Smooth_Start_K < Chassis_OFF_Slow_Smooth_K_Arrive_Error
     || Chassis_Control_Struct->Chassis_Control.Leg_Length_Feebback >= Leg_Length_Max)
     {
-        Chassis_Control_Struct->Chassis_Control.Chassis_State = Chassis_OFF;
+        Chassis_State = Chassis_OFF;
         Last_State = Chassis_OFF;
     }
     return 1;

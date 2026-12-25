@@ -81,9 +81,9 @@ void WheelLeg_Output_Init(void)
  * @note WheelLeg_Output_Struct.Leg_Right.Motor_Send_Torque13 = Chassis_Control->Leg_Right.Jt[1][0] * Leg_Right_Link_F + Chassis_Control->Leg_Right.Jt[1][1] * Leg_Right_Angle_Torque;
  * 
  * @note 说明：
- * @note Chassis_Control->Chassis_Control.Chassis_State==0:关节电机和轮电机电流全部输出0，函数直接返回0
- * @note Chassis_Control->Chassis_Control.Chassis_State==1:摆角串级PID生效；腿长串级PID生效
- * @note Chassis_Control->Chassis_Control.Chassis_State==2:摆角串级PID不生效，摆角力矩只保留Angle_Torque_NM_Add前馈；腿长串级PID仍然生效
+ * @note Chassis_State==0:关节电机和轮电机电流全部输出0，函数直接返回0
+ * @note Chassis_State==1:摆角串级PID生效；腿长串级PID生效
+ * @note Chassis_State==2:摆角串级PID不生效，摆角力矩只保留Angle_Torque_NM_Add前馈；腿长串级PID仍然生效
  * @note 虚拟力/力矩经Jt映射成关节电机力矩，每条腿的两个关节按相同比例限幅(WheelLeg_Joint_Output_Torque_Limit_NM)，保证虚拟力方向不变
  * @note Chassis_Control->Leg_Left.Jt/Jt_Right为VMC转置雅可比，直接完成[沿杆的力,摆角力矩]到[后关节,前关节]电机力矩的映射，方向、极性已包含在Jt中，本函数不再乘方向系数
  * 
@@ -92,7 +92,7 @@ void WheelLeg_Output_Init(void)
  * @note 放在底盘控制周期的最后，传入本周期解算出的雅可比、状态量和期望虚拟力/力矩
  * @note 关节电机实际输出力矩已由本函数限幅,期望虚拟力/力矩 = Add前馈 + K_PID_Control_Weight × PID输出
  * 
- * @param Chassis_Control->Chassis_Control.Chassis_State------------------------0:失能，1:失能且需要PID控制摆角，2:失能且不需要PID控制摆角
+ * @param Chassis_State------------------------0:失能，1:失能且需要PID控制摆角，2:失能且不需要PID控制摆角
  * @param Chassis_Control->Leg_Left.LQR_Link_Torque_Target[0]----------------左腿沿杆的力(伸腿方向为正方向)
  * @param Chassis_Control->Leg_Left.LQR_Link_Torque_Target[1]---------左腿摆角方向的力矩
  * @param Chassis_Control->Leg_Right.LQR_Link_Torque_Target[0]---------------右腿沿杆的力(伸腿方向为正方向)
@@ -121,7 +121,7 @@ void WheelLeg_Output_Init(void)
 int8_t WheelLeg_Output(Chassis_Control_StructTypedef *Chassis_Control)
 {
     // //失能:关节电机和轮电机电流全部输出0
-    // if(Chassis_Control->Chassis_Control.Chassis_State == Chassis_OFF||Remote_Control_Struct.S2 == SW_Mid)
+    // if(Chassis_State == Chassis_OFF||Remote_Control_Struct.S2 == SW_Mid)
     // {
     //     WheelLeg_Output_Struct.Leg_Length_PID.I_Output = 0.0f;
         
@@ -153,10 +153,10 @@ int8_t WheelLeg_Output(Chassis_Control_StructTypedef *Chassis_Control)
 
     //期望虚拟力/力矩 = Add前馈 + K*PID输出(K_PID_Control_Weight用于PID权重)
     //使能
-    if(Chassis_Control->Chassis_Control.Chassis_State == Chassis_FOLLOW
-    || Chassis_Control->Chassis_Control.Chassis_State == Chassis_SPIN
+    if(Chassis_State == Chassis_FOLLOW
+    || Chassis_State == Chassis_SPIN
     //上台阶准备态(Up_Step_Flag = 1):与Chassis_FOLLOW运控完全一致
-    || (Chassis_Control->Chassis_Control.Chassis_State == Chassis_UpStep
+    || (Chassis_State == Chassis_UpStep
     &&  Chassis_Control->WheelLeg_Control_Flag.Up_Step_Flag   != 2))
     {
         if(Chassis_Control->WheelLeg_Control_Flag.Off_ground_Flag == 1)
@@ -186,7 +186,7 @@ int8_t WheelLeg_Output(Chassis_Control_StructTypedef *Chassis_Control)
         
     }
     //功能函数
-    else if(Chassis_Control->Chassis_Control.Chassis_State == Chassis_Jump)
+    else if(Chassis_State == Chassis_Jump)
     {
         switch (Chassis_Control->WheelLeg_Control_Flag.Chassis_Jump_FLag)
         {
@@ -247,22 +247,22 @@ int8_t WheelLeg_Output(Chassis_Control_StructTypedef *Chassis_Control)
         }
     }
     //翻倒自起
-    else if(Chassis_Control->Chassis_Control.Chassis_State == Chassis_Recover
-    || Chassis_Control->Chassis_Control.Chassis_State == Chassis_RESET_Slow
-    || Chassis_Control->Chassis_Control.Chassis_State == Chassis_OFF_Slow)
+    else if(Chassis_State == Chassis_Recover
+    || Chassis_State == Chassis_RESET_Slow
+    || Chassis_State == Chassis_OFF_Slow)
     {
         //PID摆角输出
         Leg_Left_Angle_Torque  = WheelLeg_Output_Struct.Leg_Left.Leg_Angle_Speed_PID.Output * K_PID_Control_Weight;
         Leg_Right_Angle_Torque = WheelLeg_Output_Struct.Leg_Right.Leg_Angle_Speed_PID.Output * K_PID_Control_Weight;
         //PID腿长控制
-        if(!(Chassis_Control->Chassis_Control.Chassis_State == Chassis_Recover||(Chassis_Control->Chassis_Control.Chassis_State == Chassis_RESET_Slow&&Chassis_Control->WheelLeg_Control_Flag.Chassis_RESET_Slow_FLag == 2)))
+        if(!(Chassis_State == Chassis_Recover||(Chassis_State == Chassis_RESET_Slow&&Chassis_Control->WheelLeg_Control_Flag.Chassis_RESET_Slow_FLag == 2)))
         {
             Leg_Left_Link_F        = WheelLeg_Output_Struct.Leg_Left.Leg_Length_Speed_PID.Output * K_PID_Control_Weight + Chassis_Control->Leg_Left.GasSpring_Output;
             Leg_Right_Link_F       = WheelLeg_Output_Struct.Leg_Right.Leg_Length_Speed_PID.Output * K_PID_Control_Weight+ Chassis_Control->Leg_Right.GasSpring_Output;
         }
     }
     //上台阶(Up_Step_Flag = 1的准备态在上面与Chassis_FOLLOW同分支处理)
-    else if(Chassis_Control->Chassis_Control.Chassis_State == Chassis_UpStep)
+    else if(Chassis_State == Chassis_UpStep)
     {
         if(Chassis_Control->WheelLeg_Control_Flag.Up_Step_Flag == 2)
         {
@@ -331,7 +331,7 @@ int8_t WheelLeg_Output(Chassis_Control_StructTypedef *Chassis_Control)
     // VOFA_JustFloat_AddValue(5,WheelLeg_Output_Struct.Leg_Roll_Speed_PID.Target);
     // VOFA_JustFloat_AddValue(6,WheelLeg_Output_Struct.Leg_Roll_Speed_PID.Output);
     //失能:关节电机和轮电机电流全部输出0
-    if(Chassis_Control->Chassis_Control.Chassis_State == Chassis_OFF||Remote_Control_Struct.S2 == SW_Mid)
+    if(Chassis_State == Chassis_OFF||Remote_Control_Struct.S2 == SW_Mid)
     {
         WheelLeg_Output_Struct.Leg_Length_PID.I_Output = 0.0f;
         
@@ -440,11 +440,11 @@ static void Wheel_Output_PID_calculation(Chassis_Control_StructTypedef *Chassis_
     PID_Position_Calculate(&WheelLeg_Output_Struct.Leg_Roll_Speed_PID, WheelLeg_Output_Struct.Leg_Roll_PID.Output, Chassis_Control->Chassis_Control.Roll_dot);
 
     //摆角串级PID:位置外环输出目标摆角速度，速度内环输出虚拟摆角力矩(不需要PID控制摆角时不生效)
-    if(Chassis_Control->Chassis_Control.Chassis_State == Chassis_Recover
-    || Chassis_Control->Chassis_Control.Chassis_State == Chassis_RESET_Slow
-    || Chassis_Control->Chassis_Control.Chassis_State == Chassis_OFF_Slow
+    if(Chassis_State == Chassis_Recover
+    || Chassis_State == Chassis_RESET_Slow
+    || Chassis_State == Chassis_OFF_Slow
     //上台阶磕台阶后(Up_Step_Flag = 2)由PID控制摆角
-    || (Chassis_Control->Chassis_Control.Chassis_State == Chassis_UpStep
+    || (Chassis_State == Chassis_UpStep
     &&  Chassis_Control->WheelLeg_Control_Flag.Up_Step_Flag   == 2))
     {
         PID_Position_Calculate(&WheelLeg_Output_Struct.Leg_Left.Leg_Angle_PID,        Chassis_Control->Leg_Left.Total_Angle_Target,          Chassis_Control->Leg_Left.Total_Angle_Feedback);

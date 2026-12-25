@@ -80,6 +80,8 @@ extern volatile uint16_t CAN1_Err_Ticker;
 extern volatile uint16_t CAN2_Err_Ticker;
 extern volatile uint16_t CAN3_Err_Ticker;
 
+volatile uint16_t ADC_Battery_VCC_Ticker = 0;
+
 void ErrorHandle_Task(void *argument)
 {
     for(;;)
@@ -98,11 +100,36 @@ void ErrorHandle_Task(void *argument)
             Robo_Stop();
         }
 		
+        // //腿疯转处理
+        // if((Chassis_Control_Struct.Leg_Left.Angle_Feedback>175.0f
+        //  || Chassis_Control_Struct.Leg_Left.Angle_Feedback<-175.0f) 
+        //  && Chassis_Control_Struct.Leg_Left.Total_Angle_Speed>400.0f
+        //  && (Chassis_State == Chassis_FOLLOW || Chassis_State == Chassis_SPIN || Chassis_State == Chassis_Jump || Chassis_State == Chassis_UpStep))
+        // {
+        //     Robo_Stop();
+        // }
+        // if((Chassis_Control_Struct.Leg_Right.Angle_Feedback>175.0f
+        //  || Chassis_Control_Struct.Leg_Right.Angle_Feedback<-175.0f) 
+        //  && Chassis_Control_Struct.Leg_Right.Total_Angle_Speed>400.0f
+        //  && (Chassis_State == Chassis_FOLLOW || Chassis_State == Chassis_SPIN || Chassis_State == Chassis_Jump || Chassis_State == Chassis_UpStep))
+        // {
+        //     Robo_Stop();
+        // }
+
         //24V输入电压检测
 		if(ADC_Battery_VCC()<22.0f)
         {
-            Buzzer_Set_SoundEffect(Buzzer_SoundEffect_SuperCap_Undervoltage);
+            ADC_Battery_VCC_Ticker++;
+            if(ADC_Battery_VCC_Ticker>2000)
+            {
+                Buzzer_Set_SoundEffect(Buzzer_SoundEffect_SuperCap_Undervoltage);
+                ADC_Battery_VCC_Ticker = 0;
+            }
             // Robo_Stop();
+        }
+        else
+        {
+            ADC_Battery_VCC_Ticker=0;
         }
 
 		/*===| CAN错误处理 |===*/
