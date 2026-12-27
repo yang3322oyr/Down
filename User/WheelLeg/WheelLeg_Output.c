@@ -43,13 +43,13 @@ void WheelLeg_Output_Init(void)
 	PID_Init(&WheelLeg_Output_Struct.Leg_Left.Leg_Angle_Speed_PID,  0.1f, 	0.0f,  	0.0f,   0.15f, 	0.0f,  	30.0f);
 	PID_Init(&WheelLeg_Output_Struct.Leg_Right.Leg_Angle_Speed_PID, 0.1f, 	0.0f,  	0.0f,   0.15f, 	0.0f,  	30.0f);
 	//腿长位置环PID
-	PID_Init(&WheelLeg_Output_Struct.Leg_Length_PID,   20.0f, 	0.0f, 	100.0f, 	0.0f, 	0.0f, 	3.0f);
+	PID_Init(&WheelLeg_Output_Struct.Leg_Length_PID,   30.0f, 	0.0f, 	450.0f, 	0.0f, 	0.0f, 	3.0f);
 	//腿长速度环PID
-	PID_Init(&WheelLeg_Output_Struct.Leg_Left.Leg_Length_Speed_PID, 120.0f, 0.4f, 	0.0f, 	30.0f, 20.0f, 50.0f);
-	PID_Init(&WheelLeg_Output_Struct.Leg_Right.Leg_Length_Speed_PID,120.0f, 0.4f, 	0.0f, 	30.0f, 20.0f, 50.0f);
+	PID_Init(&WheelLeg_Output_Struct.Leg_Left.Leg_Length_Speed_PID, 80.0f, 0.0f, 	0.0f, 	20.0f, 20.0f, 50.0f);
+	PID_Init(&WheelLeg_Output_Struct.Leg_Right.Leg_Length_Speed_PID,80.0f, 0.0f, 	0.0f, 	20.0f, 20.0f, 50.0f);
     //Roll轴横滚角补偿PID
-	PID_Init(&WheelLeg_Output_Struct.Leg_Roll_PID,      13.0f, 0.0f, 100.0f, 0.0f, 0.0f, 120.0f);//Roll轴角速度°/s
-	PID_Init(&WheelLeg_Output_Struct.Leg_Roll_Speed_PID, 2.0f, 0.0f, 0.0f, 1.0f, 0.0f, 150.0f);
+	PID_Init(&WheelLeg_Output_Struct.Leg_Roll_PID,      30.0f, 0.0f, 0.0f, 0.0f, 0.0f, 120.0f);//Roll轴角速度°/s
+	PID_Init(&WheelLeg_Output_Struct.Leg_Roll_Speed_PID, 1.0f, 0.0f, 0.0f, 0.5f, 0.0f, 150.0f);
 
     WheelLeg_Output_Motor_Send_Current(0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f);
     osDelay(5);
@@ -159,6 +159,7 @@ int8_t WheelLeg_Output(Chassis_Control_StructTypedef *Chassis_Control)
     || (Chassis_State == Chassis_UpStep
     &&  Chassis_Control->WheelLeg_Control_Flag.Up_Step_Flag   != 2))
     {
+        //离地
         if(Chassis_Control->WheelLeg_Control_Flag.Off_ground_Flag == 1)
         {
             Leg_Left_Link_F = Chassis_Control->Leg_Left.GasSpring_Output + Soft_landing_Comp_F
@@ -171,6 +172,7 @@ int8_t WheelLeg_Output(Chassis_Control_StructTypedef *Chassis_Control)
             WheelLeg_Output_Struct.Leg_Left.Motor_Send_Torque = 0;
             WheelLeg_Output_Struct.Leg_Right.Motor_Send_Torque = 0;
         }
+        //正常
         else
         {
             Leg_Left_Link_F = Chassis_Control->Leg_Left.GasSpring_Output- WheelLeg_Output_Struct.Leg_Roll_Speed_PID.Output + Gravity_Comp 
@@ -331,7 +333,7 @@ int8_t WheelLeg_Output(Chassis_Control_StructTypedef *Chassis_Control)
     // VOFA_JustFloat_AddValue(5,WheelLeg_Output_Struct.Leg_Roll_Speed_PID.Target);
     // VOFA_JustFloat_AddValue(6,WheelLeg_Output_Struct.Leg_Roll_Speed_PID.Output);
     //失能:关节电机和轮电机电流全部输出0
-    if(Chassis_State == Chassis_OFF||Remote_Control_Struct.S2 == SW_Mid)
+    if(Chassis_State == Chassis_OFF||Remote_Control_Struct.S2 == SW_Mid||Remote_Control_Struct.S1 == SW_Down)
     {
         WheelLeg_Output_Struct.Leg_Length_PID.I_Output = 0.0f;
         
