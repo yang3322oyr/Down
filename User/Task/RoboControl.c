@@ -1391,6 +1391,7 @@ void Robo_Stop(void)
 	{
 	    RoboControl_Struct.Chassis_State  = Chassis_OFF;
 	}
+	RoboControl_Struct.Chassis_State  = Chassis_OFF;
     RoboControl_Struct.Robo_Target_Vx = 0.0f;
     RoboControl_Struct.Robo_Target_Vy = 0.0f;
     RoboControl_Struct.Robo_Target_Wz = 0.0f;

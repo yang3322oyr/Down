@@ -66,12 +66,30 @@ void Joint_SuperCap_Send_Control_Data(void)
     CAN_Send_Data_STD(&Joint_SuperCap_CAN, SuperCap_Control_CAN_ID, (uint8_t *)&Joint_SuperCap_Control_Data);
 }
 
+
+/*===| 电机反馈结构体定义 |===*/
+typedef struct
+{
+    uint8_t State;                       //超电开关状态
+    uint16_t SuperCap_V_x100;            //电容组电压x100
+    uint16_t Referee_P_x10;              //裁判系统功率x10
+    uint16_t Chassis_P_x10;              //底盘功率x10
+    uint8_t None; 
+} SuperCap_FeedBack_Data_StructTypedef__;
+SuperCap_FeedBack_Data_StructTypedef__ SuperCap_FeedBack_Data_Struct_;
 /**
  * @brief 解析超电反馈帧
  */
 void Joint_SuperCap_Unpack_Data(uint8_t *Data)
 {
     memcpy((uint8_t *)&Joint_SuperCap_FeedBack_Data, Data, 8);
+
+    SuperCap_FeedBack_Data_Struct_.Chassis_P_x10 = Joint_SuperCap_FeedBack_Data.Chassis_P_x10;
+    SuperCap_FeedBack_Data_Struct_.None = Joint_SuperCap_FeedBack_Data.None;
+    SuperCap_FeedBack_Data_Struct_.Referee_P_x10 = Joint_SuperCap_FeedBack_Data.Referee_P_x10;
+    SuperCap_FeedBack_Data_Struct_.State = Joint_SuperCap_FeedBack_Data.State;
+    SuperCap_FeedBack_Data_Struct_.SuperCap_V_x100 = Joint_SuperCap_FeedBack_Data.SuperCap_V_x100;
+    
     if(Joint_SuperCap_FeedBack_Data.SuperCap_V_x100<2000)
     {
         Buzzer_Set_SoundEffect(Buzzer_SoundEffect_SuperCap_Undervoltage);

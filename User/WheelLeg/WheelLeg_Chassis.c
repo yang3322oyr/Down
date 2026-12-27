@@ -9,11 +9,11 @@
 #define Chassis_RESET_Slow_Frist_Angle_Speed 	200.0f		//缓倒地自起只动摆角时速度(°/s)
 //保持比例200:1左右(收腿的前中段恰好不碰地，后段碰地)
 //激进参数，请确保电池电量在一格及以上或有缓冲电容
-#define Chassis_RESET_Slow_Second_Angle_Speed 	100.0f		//缓倒地自起收腿时摆角速度(°/s)
-#define Chassis_RESET_Slow_Second_Link_Speed 	0.4f		//缓倒地自起收腿时腿长速度(m/s)
+// #define Chassis_RESET_Slow_Second_Angle_Speed 	100.0f		//缓倒地自起收腿时摆角速度(°/s)
+// #define Chassis_RESET_Slow_Second_Link_Speed 	0.4f		//缓倒地自起收腿时腿长速度(m/s)
 // //保守参数
-// #define Chassis_RESET_Slow_Second_Angle_Speed 	60.0f		//缓倒地自起收腿时摆角速度(°/s)
-// #define Chassis_RESET_Slow_Second_Link_Speed 	0.3f		//缓倒地自起收腿时腿长速度(m/s)
+#define Chassis_RESET_Slow_Second_Angle_Speed 	60.0f		//缓倒地自起收腿时摆角速度(°/s)
+#define Chassis_RESET_Slow_Second_Link_Speed 	0.3f		//缓倒地自起收腿时腿长速度(m/s)
 //最终角度和LQR稳定后的腿摆角相同
 #define Chassis_RESET_Slow_Second_L_Total_End 	0.0f		//缓倒地自起收腿时目标总摆角(°)
 #define Chassis_RESET_Slow_Second_R_Total_End 	0.0f		//缓倒地自起收腿时目标总摆角(°)
@@ -34,21 +34,21 @@ const float  Chassis_Jump_Push_Leg_Length_1 = 0.22f;
 const float  Chassis_Jump_Push_Leg_Length_2 = 0.27f;
 const float  Chassis_Jump_Push_Leg_Length_3 = 0.35f;
 //收腿到位腿长阈值(m)
-const float Chassis_Jump_Fold_Link_Arrive = 0.17f;
+const float Chassis_Jump_Fold_Link_Arrive = 0.38f;
 //跳跃结束腿长(m)
 const float Chassis_Jump_End_Leg_length     = 0.20f;
 //蹬腿沿杆力最大前馈(N，伸腿方向为正)与实际前馈权重的变化速率(0->1,需要1/Chassis_Jump_Push_Slope_Up时间)
-const float Chassis_Jump_Push_Link_F        = 380.0f;
-const float Chassis_Jump_Push_Slope_Up      = 30.0f;
+const float Chassis_Jump_Push_Link_F        = 280.0f;
+const float Chassis_Jump_Push_Slope_Up      = 22.0f;
 //空中收腿沿杆力最大前馈(N，收腿方向为负)与其实际前馈权重的变化速率(0->1,需要1/Chassis_Jump_Fold_Slope_Up时间)
-const float Chassis_Jump_Fold_Link_F        = -50.0f;
+const float Chassis_Jump_Fold_Link_F        = -40.0f;
 const float Chassis_Jump_Fold_Slope_Up      = 10.0f;
 //各子状态到位确认时间(s)
 const float Chassis_Jump_Ready_Tick = 0.06f;
 const float Chassis_Jump_Push_Tick   = 0.03f;
-const float Chassis_Jump_1_Fold_Tick   = 0.15f;
-const float Chassis_Jump_2_Fold_Tick   = 0.2f;
-const float Chassis_Jump_3_Fold_Tick   = 0.28f;
+const float Chassis_Jump_1_Fold_Tick   = 0.08f;
+const float Chassis_Jump_2_Fold_Tick   = 0.08f;
+const float Chassis_Jump_3_Fold_Tick   = 0.08f;
 //空中摆角力矩权重
 const float Chassis_Jump_Air_Torque_K = 0.25f;
 
@@ -656,7 +656,7 @@ int8_t Chassis_Jump_Fun(Chassis_Control_StructTypedef *Chassis_Control_Struct)
 
         
         //腿长目标压回最短,快速收腿
-        Chassis_Control_Struct->Chassis_Control.Leg_Length_Target = K_slope*Leg_Length_Min+(1-K_slope)*Leg_Length_Max;
+        Chassis_Control_Struct->Chassis_Control.Leg_Length_Target = Chassis_Control_Struct->Chassis_Control.Leg_Length_Feebback;
 
         Chassis_Control_Struct->Leg_Left.LQR_Link_Torque_Target[0]  = K_slope * Chassis_Jump_Fold_Link_F;
         Chassis_Control_Struct->Leg_Right.LQR_Link_Torque_Target[0] = K_slope * Chassis_Jump_Fold_Link_F;
