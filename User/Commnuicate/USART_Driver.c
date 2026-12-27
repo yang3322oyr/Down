@@ -40,7 +40,7 @@ void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t Size)
 	}
     else if(huart == &huart10)
 	{
-        Tof_Feed(UART10_RX_Data, Size);
+        Tof_STP23L_Feed(UART10_RX_Data, Size);
 		HAL_UARTEx_ReceiveToIdle_DMA(&huart10, UART10_RX_Data, 256);
         __HAL_DMA_DISABLE_IT(&hdma_usart10_rx, DMA_IT_HT);
 	}
@@ -78,7 +78,7 @@ void HAL_UART_ErrorCallback(UART_HandleTypeDef * huart)
 	}
     else if(huart == &huart10)
 	{
-        Tof_Reset();
+        Tof_STP23L_Reset();
 		HAL_UARTEx_ReceiveToIdle_DMA(&huart10, UART10_RX_Data, 256);
         __HAL_DMA_DISABLE_IT(&hdma_usart10_rx, DMA_IT_HT);
 	}

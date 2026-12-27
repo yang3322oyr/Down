@@ -307,7 +307,7 @@ void Robo_Task(void *argument)
 	for(;;)
     {
 		RoboControl_Struct.Dt = DWT_GetDeltaT(&RoboControl_Struct.DWT_Count);
-        Tof_Estimate(&Tof_Displacement_M, &Tof_Speed_M);
+        Tof_STP23L_Estimate(&Tof_Displacement_M, &Tof_Speed_M);
         /*===| 如果遥控器连接 |===*/
         if(Remote_Control_Struct.If_Remote_Connect)
         {
@@ -1074,6 +1074,9 @@ void Robo_Stop(void)
 	{
 	    Chassis_State  = Chassis_OFF;
 	}
+
+    Chassis_State  = Chassis_OFF;
+
     RoboControl_Struct.Robo_Target_Vx = 0.0f;
     RoboControl_Struct.Robo_Target_Vy = 0.0f;
     RoboControl_Struct.Robo_Target_Wz = 0.0f;
