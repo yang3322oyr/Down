@@ -10,8 +10,10 @@ typedef struct
 //滤波前数据(滤波后数据直接赋值到Chassis_Control_Struct里面)
     //腿长 m，
     float Length_Feedback_No_kalman;
+    float Length_Speed_Feedback_No_kalman;       // m/s
     //腿摆角 °，
     float Angle_Feedback_No_kalman;
+    float Angle_Speed_Feedback_No_kalman;        // °/s
 
     /*===| 雅可比力矩阵 |===*/
 	float Jt[2][2];
