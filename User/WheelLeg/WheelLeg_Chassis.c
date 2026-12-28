@@ -666,7 +666,7 @@ int8_t Chassis_Jump_Fun(Chassis_Control_StructTypedef *Chassis_Control_Struct)
 
         
         //腿长目标压回最短,快速收腿
-        Chassis_Control_Struct->Chassis_Control.Leg_Length_Target = K_slope*Leg_Length_Min+(1-K_slope)*Leg_Length_Max;
+        Chassis_Control_Struct->Chassis_Control.Leg_Length_Target = K_slope*Leg_Length_Min+(1-K_slope)*Chassis_Control_Struct->Chassis_Control.Leg_Length_Feebback;
 
         Chassis_Control_Struct->Leg_Left.LQR_Link_Torque_Target[0]  = K_slope * Chassis_Jump_Fold_Link_F;
         Chassis_Control_Struct->Leg_Right.LQR_Link_Torque_Target[0] = K_slope * Chassis_Jump_Fold_Link_F;
@@ -680,6 +680,9 @@ int8_t Chassis_Jump_Fun(Chassis_Control_StructTypedef *Chassis_Control_Struct)
         && Chassis_Control_Struct->Leg_Right.Length_Feedback < Chassis_Jump_Fold_Link_Arrive)
         {
             Jump_state_change_Tim += Chassis_Control_Struct->Chassis_Dt;
+            //已收腿，避免电容能量不必要损耗
+            Chassis_Control_Struct->Leg_Left.LQR_Link_Torque_Target[0] = 0.0f;
+            Chassis_Control_Struct->Leg_Right.LQR_Link_Torque_Target[0] = 0.0f;
         }
         else
         {
@@ -689,6 +692,8 @@ int8_t Chassis_Jump_Fun(Chassis_Control_StructTypedef *Chassis_Control_Struct)
         {
             K_slope = 0.0f;
             Jump_state_change_Tim = 0.0f;
+            Chassis_Control_Struct->Leg_Left.LQR_Link_Torque_Target[0] = 0.0f;
+            Chassis_Control_Struct->Leg_Right.LQR_Link_Torque_Target[0] = 0.0f;
             Chassis_Control_Struct->WheelLeg_Control_Flag.Chassis_Jump_FLag = 4;     //状态转移
         }
     }
