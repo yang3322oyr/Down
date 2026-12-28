@@ -30,13 +30,13 @@
 //蓄力到位腿长阈值(m)
 const float Chassis_Jump_Ready_Link_Arrive = 0.16f;
 //跳跃等级对应蹬伸腿长(m)
-const float  Chassis_Jump_Push_Leg_Length_1 = 0.20f;
-const float  Chassis_Jump_Push_Leg_Length_2 = 0.27f;
+const float  Chassis_Jump_Push_Leg_Length_1 = 0.18f;
+const float  Chassis_Jump_Push_Leg_Length_2 = 0.24f;
 const float  Chassis_Jump_Push_Leg_Length_3 = 0.35f;
 //收腿到位腿长阈值(m)
-const float Chassis_Jump_Fold_Link_Arrive = 0.17f;
+const float Chassis_Jump_Fold_Link_Arrive = 0.20f;
 //跳跃结束腿长(m)
-const float Chassis_Jump_End_Leg_length     = 0.20f;
+const float Chassis_Jump_End_Leg_length     = 0.16;//Leg_Length_Min+0.05*(Leg_Length_Max-Leg_Length_Min);
 //蹬腿沿杆力最大前馈(N，伸腿方向为正)与实际前馈权重的变化速率(0->1,需要1/Chassis_Jump_Push_Slope_Up时间)
 const float Chassis_Jump_Push_Link_F        = 380.0f;
 const float Chassis_Jump_Push_Slope_Up      = 30.0f;
@@ -47,8 +47,8 @@ const float Chassis_Jump_Fold_Slope_Up      = 10.0f;
 const float Chassis_Jump_Ready_Tick = 0.06f;
 const float Chassis_Jump_Push_Tick   = 0.03f;
 const float Chassis_Jump_1_Fold_Tick   = 0.15f;
-const float Chassis_Jump_2_Fold_Tick   = 0.2f;
-const float Chassis_Jump_3_Fold_Tick   = 0.28f;
+const float Chassis_Jump_2_Fold_Tick   = 0.17f;
+const float Chassis_Jump_3_Fold_Tick   = 0.25f;
 //空中摆角力矩权重
 const float Chassis_Jump_Air_Torque_K = 0.25f;
 
@@ -74,11 +74,12 @@ const float Chassis_Jump_Air_Torque_K = 0.25f;
 
 //Chassis_Off_Ground_Fun错误状态检测函数相关宏定义
 #define Chassis_Detect_Wheel_Mass 			0.6f		//单个轮组质量(kg,600g)
-#define Chassis_Detect_Support_Force 		65.0f		//单腿离地检测支撑力阈值(N)
+#define Chassis_Detect_Support_Force 		50.0f		//单腿离地检测支撑力阈值(N),与抵抗重力的沿竖直方向力对比
 //离地检测Z轴加速度阈值(m/s²),防止降腿时腿长PID输出打负向限幅导致的误判
-#define Chassis_Detect_Acceleration_Z 		(-7.0f)
+#define Chassis_Detect_Acceleration_Z 		(-7.5f)
 #define Off2On_Length_Tim_Max               0.5f        //Off2On_Length_Tim等于时腿长刚好变为初始目标(不要大于1.0f)
 // #define Off_Ground_Time_2_Length_Target_K   0.5f        //离地时间与缓冲腿长
+#define  Off_Ground_Length_Max  0.36f
 
 WheelLeg_Chassis_Off_ground_StructTypeDef WheelLeg_Chassis_Off_ground_Struct;
 
@@ -374,7 +375,6 @@ int8_t Chassis_Smooth_Restand_Fun(Chassis_Control_StructTypedef *Chassis_Control
 /**
  * ===| 错误状态检测 |===
  * 
- * @attention 本函数只做检测,不改变Chassis_State,检测结果由标志位输出
  * @attention 仅在底盘平衡状态(Chassis_FOLLOW、Chassis_SPIN)下检测,跳跃、磕台阶、失能、倒地时不检测
  * 
  * @note 参数注意：
@@ -426,7 +426,7 @@ int8_t Chassis_Off_Ground_Fun(Chassis_Control_StructTypedef *Chassis_Control_Str
     {
         Off_ground_Flag_Last = 1;
         WheelLeg_Chassis_Off_ground_Struct.Leg_Length_Target_End  = Chassis_Control_Struct->Chassis_Control.Leg_Length_Target;
-        Chassis_Control_Struct->Chassis_Control.Leg_Length_Target = 0.35f;
+        Chassis_Control_Struct->Chassis_Control.Leg_Length_Target = Off_Ground_Length_Max;
     }
     //退出离地
     else if(Off_ground_Flag_Last==1&&Chassis_Control_Struct->WheelLeg_Control_Flag.Off_ground_Flag==0)
@@ -441,9 +441,10 @@ int8_t Chassis_Off_Ground_Fun(Chassis_Control_StructTypedef *Chassis_Control_Str
         {
             Off2On_Length_Tim += Chassis_Control_Struct->Chassis_Dt;
         }
-        if(Off2On_Length_Tim<Off2On_Length_Tim_Max)
+        if(Off2On_Length_Tim<=Off2On_Length_Tim_Max)
         {
-            Chassis_Control_Struct->Chassis_Control.Leg_Length_Target = 0.35f + (WheelLeg_Chassis_Off_ground_Struct.Leg_Length_Target_End*2 - 0.7f)*Off2On_Length_Tim;//0.35f*(0.5f-Off2On_Length_Tim)*2 + WheelLeg_Chassis_Off_ground_Struct.Leg_Length_Target_End*(Off2On_Length_Tim)*2
+            if(Chassis_Control_Struct->Leg_Left.Length_Speed>0.0f&&Chassis_Control_Struct->Leg_Right.Length_Speed>0.0f) Off2On_Length_Tim = Off2On_Length_Tim_Max;
+            Chassis_Control_Struct->Chassis_Control.Leg_Length_Target = Off_Ground_Length_Max*((Off2On_Length_Tim_Max-Off2On_Length_Tim)/Off2On_Length_Tim_Max) + WheelLeg_Chassis_Off_ground_Struct.Leg_Length_Target_End*((Off2On_Length_Tim)/Off2On_Length_Tim_Max);
         }
 
     }
@@ -664,12 +665,15 @@ int8_t Chassis_Jump_Fun(Chassis_Control_StructTypedef *Chassis_Control_Struct)
         K_slope += Chassis_Jump_Fold_Slope_Up * Chassis_Control_Struct->Chassis_Dt;
         Limit_float(&K_slope,1.0f,0.0f);
 
+        //收腿能量，避免电容能量不必要损耗
+        float K_slope_Jump_Fold_F = (Chassis_Control_Struct->Chassis_Control.Leg_Length_Feebback-Leg_Length_Min)/(Chassis_Jump_Fold_Link_Arrive-Leg_Length_Min);
+        Limit_float(&K_slope_Jump_Fold_F,1.0f,.00f);
         
         //腿长目标压回最短,快速收腿
         Chassis_Control_Struct->Chassis_Control.Leg_Length_Target = K_slope*Leg_Length_Min+(1-K_slope)*Chassis_Control_Struct->Chassis_Control.Leg_Length_Feebback;
 
-        Chassis_Control_Struct->Leg_Left.LQR_Link_Torque_Target[0]  = K_slope * Chassis_Jump_Fold_Link_F;
-        Chassis_Control_Struct->Leg_Right.LQR_Link_Torque_Target[0] = K_slope * Chassis_Jump_Fold_Link_F;
+        Chassis_Control_Struct->Leg_Left.LQR_Link_Torque_Target[0]  = K_slope * K_slope_Jump_Fold_F * Chassis_Jump_Fold_Link_F;
+        Chassis_Control_Struct->Leg_Right.LQR_Link_Torque_Target[0] = K_slope * K_slope_Jump_Fold_F * Chassis_Jump_Fold_Link_F;
 
         //空中轮电机输出置0,避免轮子在空中乱转
         Chassis_Control_Struct->Leg_Left.LQR_Wheel_Torque_Target  = 0.0f;
@@ -680,9 +684,6 @@ int8_t Chassis_Jump_Fun(Chassis_Control_StructTypedef *Chassis_Control_Struct)
         && Chassis_Control_Struct->Leg_Right.Length_Feedback < Chassis_Jump_Fold_Link_Arrive)
         {
             Jump_state_change_Tim += Chassis_Control_Struct->Chassis_Dt;
-            //已收腿，避免电容能量不必要损耗
-            Chassis_Control_Struct->Leg_Left.LQR_Link_Torque_Target[0] = 0.0f;
-            Chassis_Control_Struct->Leg_Right.LQR_Link_Torque_Target[0] = 0.0f;
         }
         else
         {
@@ -694,29 +695,70 @@ int8_t Chassis_Jump_Fun(Chassis_Control_StructTypedef *Chassis_Control_Struct)
             Jump_state_change_Tim = 0.0f;
             Chassis_Control_Struct->Leg_Left.LQR_Link_Torque_Target[0] = 0.0f;
             Chassis_Control_Struct->Leg_Right.LQR_Link_Torque_Target[0] = 0.0f;
+            //腿长目标恢复,同步RoboControl腿长,避免回到跟随瞬间腿长目标跳变
+            // RoboControl_Struct.Leg_Length = Chassis_Jump_End_Leg_length;
+            Chassis_Control_Struct->Chassis_Control.Leg_Length_Target = Chassis_Jump_End_Leg_length;
             Chassis_Control_Struct->WheelLeg_Control_Flag.Chassis_Jump_FLag = 4;     //状态转移
         }
     }
     /*===| 子状态4:落地缓冲 |===*/
-    //与离地检测一致，但有离地检查冷却
+    //与离地检测类似，完成后有离地检查冷却
     else if(Chassis_Control_Struct->WheelLeg_Control_Flag.Chassis_Jump_FLag == 4&&Chassis_State == Chassis_Jump)
     {
-        Jump_state_change_Tim = 0.0f;
-        K_slope = 0.0f;
+        static uint8_t Chassis_Jump_FLag_Last_Is4 = 0;
+        static float Off2On_Length_Tim = 0;
+        static float Leg_Length_Target_End = 0;
 
-        //清除跳跃沿杆力前馈,避免残留到后续跟随控制
-        Chassis_Control_Struct->Leg_Left.LQR_Link_Torque_Target[0]  = 0.0f;
-        Chassis_Control_Struct->Leg_Right.LQR_Link_Torque_Target[0] = 0.0f;
+        //进入落地缓冲
+        if(Chassis_Jump_FLag_Last_Is4 == 0)
+        {
+            Leg_Length_Target_End  = Chassis_Jump_End_Leg_length;
+            Chassis_Control_Struct->Chassis_Control.Leg_Length_Target = 0.35f;
+            Chassis_Jump_FLag_Last_Is4 = 1;
+            Off2On_Length_Tim = 0;
+        }
 
-        //腿长目标恢复,记得同步RoboControl腿长,避免回到跟随瞬间腿长目标跳变
-        Chassis_Control_Struct->Chassis_Control.Leg_Length_Target = Chassis_Jump_End_Leg_length;
-        // RoboControl_Struct.Leg_Length = Chassis_Jump_End_Leg_length;
+//完成落地缓冲
+        /*===| 腿相对世界竖直的摆角(rad),与LQR状态量State[1]、State[7]保持一致 |===*/
+        const float L_theta = ( Chassis_Control_Struct->Leg_Left.Angle_Feedback  - (Chassis_Control_Struct->Chassis_Control.Pitch))*Angle2Radain;
+        const float R_theta = (-Chassis_Control_Struct->Leg_Right.Angle_Feedback - (Chassis_Control_Struct->Chassis_Control.Pitch))*Angle2Radain;
 
-        //底盘跟随并清除跳跃进行中标志位
-        Chassis_State = Chassis_FOLLOW;
-        Chassis_Control_Struct->WheelLeg_Control_Flag.Chassis_Jump_FLag = 0;
-        Chassis_Control_Struct->WheelLeg_Control_Flag.Off_ground_Flag = 1;
-        WheelLeg_Chassis_Off_ground_Struct.Cooldown_Time = 1.0f;
+        /*===| 沿杆力、摆角力矩在竖直方向的投影,得到支撑力(N) |===*/
+        float Leg_Left_Support_Force = Chassis_Control_Struct->Leg_Left.Link_Output*arm_cos_f32(L_theta)
+                                                                + Chassis_Control_Struct->Leg_Left.Torque_Output*arm_sin_f32(L_theta)/Chassis_Control_Struct->Leg_Left.Length_Feedback;
+        float Leg_Right_Support_Force = Chassis_Control_Struct->Leg_Right.Link_Output*arm_cos_f32(R_theta)
+                                                                + Chassis_Control_Struct->Leg_Right.Torque_Output*arm_sin_f32(R_theta)/Chassis_Control_Struct->Leg_Right.Length_Feedback;
+
+        /*===| 记录支撑力,单腿支撑力低于阈值则判定该腿离地 |===*/
+        int8_t Leg_Left_Off_ground = (Leg_Left_Support_Force < Chassis_Detect_Support_Force);
+        int8_t Leg_Right_Off_ground = (Leg_Right_Support_Force < Chassis_Detect_Support_Force);
+
+        /*===| 两腿同时离地且Z轴加速度达标才判定底盘离地 |===*/
+        if(Leg_Left_Off_ground != 1
+        || Leg_Right_Off_ground != 1
+        ||Chassis_Control_Struct->Chassis_Control.Acceleration_Z > Chassis_Detect_Acceleration_Z)
+        {
+
+        }
+            if(Off2On_Length_Tim<1.0f)
+            {
+                Off2On_Length_Tim += Chassis_Control_Struct->Chassis_Dt;
+            }
+            if(Off2On_Length_Tim<=Off2On_Length_Tim_Max)
+            {
+                if(Chassis_Control_Struct->Leg_Left.Length_Speed>0.0f&&Chassis_Control_Struct->Leg_Right.Length_Speed>0.0f) Off2On_Length_Tim = Off2On_Length_Tim_Max;
+                Chassis_Control_Struct->Chassis_Control.Leg_Length_Target = 0.35f + (Leg_Length_Target_End*2 - 0.7f)*Off2On_Length_Tim;//0.35f*(0.5f-Off2On_Length_Tim)*2 + WheelLeg_Chassis_Off_ground_Struct.Leg_Length_Target_End*(Off2On_Length_Tim)*2
+            }
+        if(Off2On_Length_Tim>=Off2On_Length_Tim_Max)
+        {
+            //底盘跟随并清除跳跃进行中标志位
+            Chassis_Jump_FLag_Last_Is4 = 0;
+            Off2On_Length_Tim = 0;
+            Chassis_State = Chassis_FOLLOW;
+            Chassis_Control_Struct->WheelLeg_Control_Flag.Chassis_Jump_FLag = 0;
+            Chassis_Control_Struct->WheelLeg_Control_Flag.Off_ground_Flag = 0;
+            WheelLeg_Chassis_Off_ground_Struct.Cooldown_Time = 1.0f;//状态转移
+        }
     }
 	/*===| 子状态0:跳跃完成回到Chassis_FOLLOW或Chassis_Jump_FLag=0 |===*/
 

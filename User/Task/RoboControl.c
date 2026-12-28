@@ -57,14 +57,14 @@ float Chassis_Dir_Compensation_changes_Now_time = -135.0f;   //实时相位延�
 // #define Chassis_Dir_Sign              (-1.0f) //摇杆X(右正)->目标方向角; 实测左右反了就把这里改成 -1.0f
 
 //跳至最高点的时间T,可调整
-#define Jump_1_to_High_Max_Time  0.17f   //s
-#define Jump_2_to_High_Max_Time  0.25f  //s
-#define Jump_3_to_High_Max_Time  0.33f   //s
+#define Jump_1_to_High_Max_Time  0.15f   //s
+#define Jump_2_to_High_Max_Time  0.28f   //s
+#define Jump_3_to_High_Max_Time  0.32f   //s
 
 /*===| 自动跳跃:Tof距离积分与简化起跳判据 |===*/
 // Tof在近距离内出现超过此门限的突变时，视为可疑数据，用速度积分保持估计
 #define Jump_Auto_Tof_Near_Range_Max_M     3.50f   //m，只对该范围内的大突变做抑制
-#define Jump_Auto_Tof_Jump_Threshold_M     1.00f   //m，0~3.5m内超过此值的突变用速度积分
+#define Jump_Auto_Tof_Jump_Threshold_M     0.4f   //m，0~3.5m内超过此值的突变用速度积分
 //允许自动跳跃的底盘速度范围(m/s):速度太低越不过去,速度太高来不及起跳
 #define Jump_Auto_Speed_Min_Mps             0.40f
 #define Jump_Auto_Speed_Max_Mps             3.00f
@@ -72,6 +72,7 @@ float Chassis_Dir_Compensation_changes_Now_time = -135.0f;   //实时相位延�
 // #define Jump_Auto_Max_Dt_s                 0.10f
 
 /*===| 自动跳跃距离估计状态与调试观测 |===*/
+#define Object_Distance_Offset 0.1f        //Tof与在最高点时障碍物正上方的位置的距离，距离偏置(m)（沿车头方向向前为正）
 float Object_Distance_Estimate = 0.0f;      //当前障碍距离估计(m),沿车头方向为正
 float Jump_Auto_Last_Tof_M = 0.0f;          //上一次被接受/用于积分起点的Tof距离(m)
 uint8_t Jump_Auto_Has_Estimate = 0U;        //1:已有距离估计基准
@@ -281,7 +282,7 @@ int8_t Jump_Automatic_Fun(float Chassis_Speed)
     }
 
     /* 起跳判据:估测距离 <= 速度*到最高点的时间。 */
-    if(Object_Distance_Estimate > 0.0f && Object_Distance_Estimate <= Chassis_Speed * Jump_to_High_Max_Time_)
+    if(Object_Distance_Estimate > 0.0f && (Object_Distance_Estimate-Object_Distance_Offset) <= Chassis_Speed * Jump_to_High_Max_Time_)
     {
         return 1;
     }

@@ -678,11 +678,17 @@ static void WheelLeg_LQR_calculation(Chassis_Leg_StructTypedef *Leg_Date, const 
 			Leg_Date->LQR_Wheel_Torque_Target = Torque_wheel_left + WheelLeg_LQR_Struct.Wheel_Wz_Speed_PID.Output;
 			Leg_Date->LQR_Link_Torque_Target[1] =  ( (LQR_K_LR[6] * theta + LQR_K_LR[7] * theta_d) + LQR_K_LR[8] * xb + LQR_K_LR[9] * xb_d + LQR_K_LR[10] * phi + LQR_K_LR[11] * phi_d ) + (WheelLeg_LQR_Struct.Leg_Splits_PID.Output);
 		}
-		else if(Chassis_Control->WheelLeg_Control_Flag.Chassis_Jump_FLag == 3||Chassis_Control->WheelLeg_Control_Flag.Chassis_Jump_FLag == 4)
+		else if(Chassis_Control->WheelLeg_Control_Flag.Chassis_Jump_FLag == 3)
 		{
 			Leg_Date->LQR_Wheel_Torque_Target = 0.0f;
 			// Leg_Date->LQR_Link_Torque_Target[1] =  (LQR_K_LR[6] * theta + LQR_K_LR[7] * theta_d) + (WheelLeg_LQR_Struct.Leg_Splits_PID.Output);
 			Leg_Date->LQR_Link_Torque_Target[1] =  (LQR_K_LR[6] * theta + LQR_K_LR[7] * theta_d + LQR_K_LR[10] * phi + LQR_K_LR[11] * phi_d) + (WheelLeg_LQR_Struct.Leg_Splits_PID.Output);
+		}
+        else if(Chassis_Control->WheelLeg_Control_Flag.Chassis_Jump_FLag == 4)
+		{
+			Leg_Date->LQR_Wheel_Torque_Target = 0.0f;//左轮电机输出置0
+			// Leg_Date->LQR_Link_Torque_Target[1] =(LQR_K_LR[6]*(theta) + LQR_K_LR[7]*(theta_d)) + (WheelLeg_LQR_Struct.Leg_Splits_PID.Output);//左关节力矩只保留摆角控制量
+			Leg_Date->LQR_Link_Torque_Target[1] =(LQR_K_LR[6] * theta + LQR_K_LR[7] * theta_d + LQR_K_LR[10] * phi + LQR_K_LR[11] * phi_d) + (WheelLeg_LQR_Struct.Leg_Splits_PID.Output);//左关节力矩只保留摆角控制量
 		}
 		
 	}
