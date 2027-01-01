@@ -27,13 +27,14 @@ void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t Size)
     if(huart == &huart1)
 	{
         // ImageLink_Data_Unpack(UART1_RX_Data);
+        Referee_Data_Unpack(UART1_RX_Data);
         
 		HAL_UARTEx_ReceiveToIdle_DMA(&huart1, UART1_RX_Data, 256);
         __HAL_DMA_DISABLE_IT(&hdma_usart1_rx, DMA_IT_HT);
 	}
     else if(huart == &huart7)
 	{
-        Referee_Data_Unpack(UART7_RX_Data);
+        // Referee_Data_Unpack(UART7_RX_Data);
         
 		HAL_UARTEx_ReceiveToIdle_DMA(&huart7, UART7_RX_Data, 256);
         __HAL_DMA_DISABLE_IT(&hdma_uart7_rx, DMA_IT_HT);
