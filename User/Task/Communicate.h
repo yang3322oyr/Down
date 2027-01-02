@@ -124,6 +124,24 @@ typedef __PACKED_STRUCT
 	uint16_t null2;
 } Remote_Pack2_TypedefStruct;
 
+typedef struct {
+    float Length_Target;  // m
+    float Angle_Target;   // 度，车体系，与 Angle_Feedback 同号（后摆左正右负）
+} RL_LegTarget;
+
+typedef struct {
+    RL_LegTarget Leg_Left, Leg_Right;
+    float Wheel_Velocity[2];  // 左、右，rad/s，保留协议轴向
+    uint32_t Received_Tick;   // HAL_GetTick()，使用前由控制端判断时效
+    uint16_t Sequence;
+} RL_ControlTarget;
+
+void RL_Pack_(void);
+void RL_Remote_Pack_(void);
+void RL_JumpRequest_Pack_(void);
+void RL_ReceiveBytes(const uint8_t *data, uint32_t len);
+uint8_t RL_GetControlTarget(RL_ControlTarget *out); // 尚无有效目标时返回 0
+
 void Chassis_Receive_attitude_Pack(uint8_t *Data);
 void Chassis_Receive_Remote_Pack1(uint8_t *Data);
 void Chassis_Receive_Remote_Pack2(uint8_t *Data);

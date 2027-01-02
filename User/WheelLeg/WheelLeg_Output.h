@@ -54,6 +54,7 @@ typedef struct
 //轮电机扭矩to电流
 #define WheelLeg_Wheel_Output_Current2Torque     3.138094644e+3f
 
+extern volatile uint8_t RL_Control_Enable;
 void WheelLeg_Output_Init(void);
 
 int8_t WheelLeg_Output(Chassis_Control_StructTypedef *Chassis_Control);
