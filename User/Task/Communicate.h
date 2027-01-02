@@ -39,21 +39,20 @@ typedef __PACKED_STRUCT
 	//4字节
     int16_t Yaw_Errx100;
     int16_t Gimbal_Yaw_TotalAnglex100;
-    
-	//12位
-    uint8_t Aim_If_Allow_Shoot:1;
-    uint8_t Shoot_State:3;	//off、ready、continue
-    uint8_t Gimbal_State:2;	//normal、aim
-	uint8_t Fric1_Speed:3;
-	uint8_t Fric2_Speed:3; 
-	
-	//20位
-	int8_t Gimbal_Pitch:6;
-	int8_t operator_yaw_offsetx10:7;
-	int8_t operator_pitch_offsetx10:7;
-	
-}Double_Board_Up_to_Down_TypedefStruct;
 
+	//12位
+    uint32_t Aim_If_Allow_Shoot       : 1;
+    uint32_t Shoot_State              : 3;
+    uint32_t Gimbal_State             : 2;
+    uint32_t Fric1_Speed              : 3;
+    uint32_t Fric2_Speed              : 3;
+
+	//20位
+    int32_t Gimbal_Pitch              : 6;
+    int32_t operator_yaw_offsetx10    : 7;
+    int32_t operator_pitch_offsetx10  : 7;
+
+} Double_Board_Up_to_Down_TypedefStruct;
 //typedef __packed struct
 //{
 //    int16_t Yaw_Errx100;

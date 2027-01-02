@@ -152,7 +152,7 @@ static void PosVelKF_Update(PosVelKF_t *kf, float z, float dt)
 /**
  * @brief 用卡尔曼滤波更新单腿的位置和速度反馈
  */
-static void Leg_State_KF_Update(Chassis_Leg_StructTypedef *Leg_Date, PosVelKF_t *kf_L0, PosVelKF_t *kf_A0, float dt)
+static __attribute__((unused)) void Leg_State_KF_Update(Chassis_Leg_StructTypedef *Leg_Date, PosVelKF_t *kf_L0, PosVelKF_t *kf_A0, float dt)
 {
 	PosVelKF_Update(kf_L0, Leg_Date->Length_Feedback, dt);
 	PosVelKF_Update(kf_A0, Leg_Date->Total_Angle_Feedback, dt);

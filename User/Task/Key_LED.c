@@ -8,8 +8,6 @@
 
 void KeyTask(void const * argument)
 {
-    static uint8_t index = 0u;
-
     Key_Init();
     LED_Init();
 

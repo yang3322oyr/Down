@@ -676,7 +676,7 @@ static void Tof_STP23L_Estimate_UpdateFrame(const Tof_STP23L_Frame_t *frame)
 
     if (selected == 0U)
     {
-        Tof_STP23L_LineFit_t candidate_fit;
+        Tof_STP23L_LineFit_t candidate_fit = {0};
         if (Tof_STP23L_Estimate_FindCandidate(distance, valid_mask, &candidate_fit) == 0U)
         {
             Tof_STP23L_Estimate_Invalidate();

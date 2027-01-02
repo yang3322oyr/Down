@@ -15,31 +15,31 @@
 
 /******************************** FUZZY PID **********************************/
 static float FuzzyRuleKpRAW[7][7] = {
-    PB, PB, PM, PM, PS, ZE, ZE,
-    PB, PB, PM, PS, PS, ZE, PS,
-    PM, PM, PM, PS, ZE, PS, PS,
-    PM, PM, PS, ZE, PS, PM, PM,
-    PS, PS, ZE, PS, PS, PM, PM,
-    PS, ZE, PS, PM, PM, PM, PB,
-    ZE, ZE, PM, PM, PM, PB, PB};
+    {PB, PB, PM, PM, PS, ZE, ZE},
+    {PB, PB, PM, PS, PS, ZE, PS},
+    {PM, PM, PM, PS, ZE, PS, PS},
+    {PM, PM, PS, ZE, PS, PM, PM},
+    {PS, PS, ZE, PS, PS, PM, PM},
+    {PS, ZE, PS, PM, PM, PM, PB},
+    {ZE, ZE, PM, PM, PM, PB, PB}};
 
 static float FuzzyRuleKiRAW[7][7] = {
-    PB, PB, PM, PM, PS, ZE, ZE,
-    PB, PB, PM, PS, PS, ZE, ZE,
-    PB, PM, PM, PS, ZE, PS, PS,
-    PM, PM, PS, ZE, PS, PM, PM,
-    PS, PS, ZE, PS, PS, PM, PB,
-    ZE, ZE, PS, PS, PM, PB, PB,
-    ZE, ZE, PS, PM, PM, PB, PB};
+    {PB, PB, PM, PM, PS, ZE, ZE},
+    {PB, PB, PM, PS, PS, ZE, ZE},
+    {PB, PM, PM, PS, ZE, PS, PS},
+    {PM, PM, PS, ZE, PS, PM, PM},
+    {PS, PS, ZE, PS, PS, PM, PB},
+    {ZE, ZE, PS, PS, PM, PB, PB},
+    {ZE, ZE, PS, PM, PM, PB, PB}};
 
 static float FuzzyRuleKdRAW[7][7] = {
-    PS, PS, PB, PB, PB, PM, PS,
-    PS, PS, PB, PM, PM, PS, ZE,
-    ZE, PS, PM, PM, PS, PS, ZE,
-    ZE, PS, PS, PS, PS, PS, ZE,
-    ZE, ZE, ZE, ZE, ZE, ZE, ZE,
-    PB, PS, PS, PS, PS, PS, PB,
-    PB, PM, PM, PM, PS, PS, PB};
+    {PS, PS, PB, PB, PB, PM, PS},
+    {PS, PS, PB, PM, PM, PS, ZE},
+    {ZE, PS, PM, PM, PS, PS, ZE},
+    {ZE, PS, PS, PS, PS, PS, ZE},
+    {ZE, ZE, ZE, ZE, ZE, ZE, ZE},
+    {PB, PS, PS, PS, PS, PS, PB},
+    {PB, PM, PM, PM, PS, PS, PB}};
 
 void Fuzzy_Rule_Init(FuzzyRule_t *fuzzyRule, float (*fuzzyRuleKp)[7], float (*fuzzyRuleKi)[7], float (*fuzzyRuleKd)[7],
                      float kpRatio, float kiRatio, float kdRatio,
@@ -76,7 +76,9 @@ void Fuzzy_Rule_Implementation(FuzzyRule_t *fuzzyRule, float measure, float ref)
     int eLeftIndex, ecLeftIndex;
     int eRightIndex, ecRightIndex;
 
-    fuzzyRule->dt = DWT_GetDeltaT((void *)fuzzyRule->DWT_CNT);
+    uint32_t last_count = fuzzyRule->DWT_CNT;
+    fuzzyRule->dt = DWT_GetDeltaT(&last_count);
+    fuzzyRule->DWT_CNT = last_count;
 
     fuzzyRule->e = ref - measure;
     fuzzyRule->ec = (fuzzyRule->e - fuzzyRule->eLast) / fuzzyRule->dt;
@@ -198,7 +200,9 @@ float INS_PID_Position_Calculate(PID_t *pid, float measure, float ref)
     if (pid->Improve & ErrorHandle)
         f_PID_ErrorHandle(pid);
 
-    pid->dt = DWT_GetDeltaT((void *)&pid->DWT_CNT);
+    uint32_t last_count = pid->DWT_CNT;
+    pid->dt = DWT_GetDeltaT(&last_count);
+    pid->DWT_CNT = last_count;
 
     pid->Measure = measure;
     pid->Ref = ref;
@@ -457,7 +461,9 @@ void Feedforward_Init(
  */
 float Feedforward_Calculate(Feedforward_t *ffc, float ref)
 {
-    ffc->dt = DWT_GetDeltaT((void *)&ffc->DWT_CNT);
+    uint32_t last_count = ffc->DWT_CNT;
+    ffc->dt = DWT_GetDeltaT(&last_count);
+    ffc->DWT_CNT = last_count;
 
     ffc->Ref = ref * ffc->dt / (ffc->LPF_RC + ffc->dt) +
                ffc->Ref * ffc->LPF_RC / (ffc->LPF_RC + ffc->dt);
@@ -538,7 +544,9 @@ void LDOB_Init(
 
 float LDOB_Calculate(LDOB_t *ldob, float measure, float u)
 {
-    ldob->dt = DWT_GetDeltaT((void *)&ldob->DWT_CNT);
+    uint32_t last_count = ldob->DWT_CNT;
+    ldob->dt = DWT_GetDeltaT(&last_count);
+    ldob->DWT_CNT = last_count;
 
     ldob->Measure = measure;
 
@@ -596,7 +604,9 @@ float TD_Calculate(TD_t *td, float input)
 {
     static float d, a0, y, a1, a2, a, fhan;
 
-    td->dt = DWT_GetDeltaT((void *)&td->DWT_CNT);
+    uint32_t last_count = td->DWT_CNT;
+    td->dt = DWT_GetDeltaT(&last_count);
+    td->DWT_CNT = last_count;
 
     if (td->dt > 0.5f)
         return 0;

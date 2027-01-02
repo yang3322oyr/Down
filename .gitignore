@@ -1,0 +1,57 @@
+# CMake / Ninja
+build/
+/cmake-build-*/
+/out/build/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+compile_commands.json
+CMakeUserPresets.json
+.ninja_deps
+.ninja_log
+build.ninja
+rules.ninja
+
+# STM32CubeMX / Cube IDE local state
+mx.scratch
+!.settings/
+/.settings/bundles-lock.store.json
+/.settings/bundles.store.json
+/.settings/ide.store.json
+
+# Keil uVision outputs and per-user window layouts
+/MDK-ARM/Objects/
+/MDK-ARM/Listings/
+*.uvguix.*
+*.uvgui.*
+*.uvprojx.bak
+*.uvoptx.bak
+*.build_log.htm
+*.htm.bak
+*.lnp
+*.crf
+*.dep
+*.lst
+*.axf
+
+# ARM compiler and linker outputs (keep linker scripts and libraries)
+*.o
+*.obj
+*.d
+*.su
+*.elf
+*.map
+*.hex
+*.bin
+
+# Local editor settings, caches and logs
+.idea/
+.cache/clangd/
+.vscode/c_cpp_properties.json
+.vscode/settings.json
+*.log
+*.log.lock
+*.swp
+*~
+Thumbs.db
+.DS_Store

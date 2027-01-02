@@ -20,7 +20,9 @@ void Key_Scan_Loop(void) //10ms
         {
             //持续按下
             ((Key_Data_StructTypeDef *)&Key_Data)[i].Push_Time++;
-            Limit_int(&((Key_Data_StructTypeDef *)&Key_Data)[i].Push_Time, 110, 0);
+            int ticks = ((Key_Data_StructTypeDef *)&Key_Data)[i].Push_Time;
+            Limit_int(&ticks, 110, 0);
+            ((Key_Data_StructTypeDef *)&Key_Data)[i].Push_Time = ticks;
         }
         if(((Key_Data_StructTypeDef *)&Key_Data)[i].Pin_Now == 1 && ((Key_Data_StructTypeDef *)&Key_Data)[i].Pin_Last == 0)
         {
@@ -32,7 +34,9 @@ void Key_Scan_Loop(void) //10ms
         {
             //持续松开
             ((Key_Data_StructTypeDef *)&Key_Data)[i].Release_Time++;
-            Limit_int(&((Key_Data_StructTypeDef *)&Key_Data)[i].Release_Time, 100, 0);
+            int ticks = ((Key_Data_StructTypeDef *)&Key_Data)[i].Release_Time;
+            Limit_int(&ticks, 100, 0);
+            ((Key_Data_StructTypeDef *)&Key_Data)[i].Release_Time = ticks;
             if(((Key_Data_StructTypeDef *)&Key_Data)[i].Release_Time >= 50)
                 ((Key_Data_StructTypeDef *)&Key_Data)[i].State = Release;
         }

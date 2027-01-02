@@ -73,7 +73,7 @@ void CAN_Send_Data_STD(FDCAN_HandleTypeDef *hfdcan, uint16_t ID, uint8_t *TX_Dat
     TxHeader.TxEventFifoControl = FDCAN_NO_TX_EVENTS;
     TxHeader.MessageMarker = 0; 
     
-    uint32_t OverTick = 0;
+    // uint32_t OverTick = 0;
     // while(HAL_FDCAN_GetTxFifoFreeLevel(hfdcan) == 0)
     // {
     //     OverTick++;
@@ -98,7 +98,7 @@ void CAN_Send_Data_EXD(FDCAN_HandleTypeDef *hfdcan, uint32_t ID, uint8_t *TX_Dat
     TxHeader.TxEventFifoControl = FDCAN_NO_TX_EVENTS;
     TxHeader.MessageMarker = 0; 
     
-    uint32_t OverTick = 0;
+    // uint32_t OverTick = 0;
     // while(HAL_FDCAN_GetTxFifoFreeLevel(hfdcan) == 0)
     // {
     //     OverTick++;
